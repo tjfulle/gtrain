@@ -1,0 +1,69 @@
+// The cards. Edit drills, doses and weekly goals here.
+//
+// Card fields: about, goal (sessions per week, off-season and in-season), foot (printed rule),
+// cue (ask for today's cue), auto (hands-free timers), recover (offer recovery afterward)
+// Step fields: n name, d dose, note, t seconds, r timer rounds, items checklist, sets tap boxes,
+// lift {sets,lo,hi,v variants,rest}, counts [[key,label,max]], num decimal entry, pick options
+const shuffle={n:'Shuffle progression',d:'Down and back each',items:['Fielding position, L/R','Backhand, shuffle left','Forehand, shuffle right','Ready position to sprint','Lateral, hand in glove','Lateral to scap squeeze','Lateral to throw']}
+const hops=['Funneling','Short hop, straight on','Short hop, backhand','Short hop, glove side']
+const infield=focus=>[shuffle,{n:'Hands 1: no glove',d:'~5 each',items:hops},{n:'Hands 2: with glove',d:'~5 each',items:hops},{n:'Hands 3: glove to power position',d:'~5 each',items:hops},{n:'Choose your hop'},{n:'Fungos',d:'Rest of session',note:focus}]
+const hitting=pick=>[
+  {n:'Activation',d:'30 s each, no swings',t:30,r:['See saw','Half turn','Full turn']},
+  {n:'Tee',d:'10 swings each',note:'Start with Swing away, then pick 2–4 drills.',pick},
+  ...['Soft toss (focused)','Overhand toss','Machine'].map(n=>({n,d:'2–3 rounds × 5–8',sets:3,note:'Third round is optional.'})),
+  {n:'Challenge round',d:'5 swings',note:'If time. Count hard line drives. Beat last time.',id:'ld',counts:[['c','Hard line drives',5]]}]
+const s30=(n,note)=>({n,d:'30 s',t:30,note}),sides=['Left','Right']
+export const CARDS={
+warmup:{name:'Dynamic warmup',about:'Every day, before anything else',sides:{'':{steps:[
+  {n:'Raise',items:[['Jog, arm circles forward and back','2 passes'],['Jumping jacks','× 20'],['High knees, butt kicks, carioca','1 pass each']]},
+  {n:'Mobility',items:[['Inchworm push-ups','× 5'],['World’s greatest stretch','5 / side'],['Reverse lunge with rotation','5 / side'],['Lateral lunge','6 / side'],['90/90 hip switches','× 8'],['Open books','6 / side'],['Knee-to-wall ankle rocks','8 / side']]},
+  {n:'Activation',items:[['Glute bridge','× 10'],['Side plank','20 s / side'],['Scap push-ups','× 10']]},
+  {n:'Arm care',items:[['Pull-aparts','× 12'],['Rows','× 12'],['External rotation at side','10 / arm'],['External rotation at 90°','8 / arm'],['D1 diagonal pattern','10 / arm'],['D2 diagonal pattern','10 / arm'],['Serratus wall slides','× 10']]},
+  {n:'Speed',items:[['Pogo hops','2 × 10'],['A-skips','2 passes'],['Lateral bounds, stick landing','4 / side'],['Shuffle 3-5-7 to sprint','2 / direction'],['Crossover step, 10 yd sprint','2 / direction'],['Build-ups 70, 80, 90%','1 each']]}]}}},
+throwing:{name:'Throwing routine',about:'4–5 days a week',auto:1,goal:{off:4,in:4},recover:1,sides:{'':{steps:[
+  s30('Wrist flips','Optional'),...['Kneeling figure 8','Kneeling power position','Standing figure 8','Standing power position','Tempo arm swings','Boxers','Jump backs','180s','Throw on run'].map(n=>s30(n)),
+  {n:'Long toss progression',d:'Build out'},{n:'On top from 70′',d:'Pull in'},
+  {n:'Quick feet, quick release',d:'20 s × 2',t:20,r:['Set 1','Set 2'],note:'Count your throws.',id:'qr',counts:[['a','Set 1 throws',99],['b','Set 2 throws',99]]},
+  {n:'Position-specific movement',items:['Ground ball','Fly ball']}]}}},
+speed:{name:'Speed',about:'Warm up first',foot:'Walk back between reps. Full recovery. Stop if speed drops.',goal:{off:2,in:1},sides:{
+  A:{focus:'Acceleration',steps:[{n:'Broad jump, stick the landing',d:'3 × 3',sets:3},{n:'Alternating bounds',d:'3 × 15 yd',sets:3},{n:'10 yd start, split stance',d:'4 reps',sets:4},{n:'15 yd resisted start (light)',d:'3 reps',sets:3},{n:'20 yd start',d:'2 reps',sets:2}]},
+  B:{focus:'Max velocity',steps:[{n:'Single-leg hops',d:'3 × 4 / side',sets:3},{n:'Skater bounds',d:'3 × 4 / side',sets:3},{n:'30 yd fly',d:'4 reps',note:'20 build, 10 fast.',sets:4},{n:'Timed 60',d:'1 rep',note:'Once a week.',id:'sixty',num:'Time in seconds'}]}}},
+strength:{name:'Strength',about:'Rest 2–3 min on lifts 1–2',foot:'Top of range on every set? Add weight.',goal:{off:2,in:1},sides:{
+  A:{focus:'Squat, press, row',steps:[
+    {n:'Squat',d:'4 × 4–6',lift:{sets:4,lo:4,hi:6,rest:1,v:['Front','Back','Goblet','Trap bar']}},
+    {n:'Chest press',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,rest:1,v:['Bench','DB','Machine']}},
+    {n:'Row',d:'3 × 8–10',note:'Any row.',lift:{sets:3,lo:8,hi:10}},
+    {n:'Single-leg squat',d:'3 × 6–8 / side',lift:{sets:3,lo:6,hi:8,v:['Split squat','Step-up','Lunge']}},
+    {n:'Anti-rotation core',d:'3 × 10 / side',note:'Pallof press or similar.',lift:{sets:3,lo:10,hi:10}},
+    {n:'Calf raise',d:'3 × 10–15',lift:{sets:3,lo:10,hi:15}}]},
+  B:{focus:'Hinge, pull, overhead',steps:[
+    {n:'Hinge',d:'4 × 4–6',lift:{sets:4,lo:4,hi:6,rest:1,v:['Trap bar deadlift','RDL']}},
+    {n:'Vertical pull',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,rest:1,v:['Pull-up','Pulldown']}},
+    {n:'Overhead press',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,v:['Landmine','DB','Machine']}},
+    {n:'Hip extension',d:'3 × 8–10',lift:{sets:3,lo:8,hi:10,v:['Hip thrust','Single-leg RDL']}},
+    {n:'Carry',d:'3 × 30 yd',lift:{sets:3,v:['Farmer','Suitcase']}},
+    {n:'Med ball rotational throw',d:'3 × 5 / side',sets:3}]}}},
+hitting:{name:'Hitting',about:'2 sessions a week',cue:1,goal:{off:2,in:2},sides:{
+  A:{focus:'Path and plane',steps:hitting(['Bat path drill','Get on plane','Knob to knee','Crossover drill','Rock the baby'])},
+  B:{focus:'Timing and lower half',steps:hitting(['Flamingo','Hit pause drill','Stride drill','Separation drill','Bounced ball','Kabooom'])}}},
+catching:{name:'Catching',about:'45 min',goal:{off:1,in:1},recover:1,sides:{
+  A:{focus:'Receive and block',steps:[
+    {n:'Receiving',d:'15 min',t:900,items:['Barehand short hops','Glove inside and outside','Glove high and low','Random: partner varies location, velocity']},
+    {n:'Blocking',d:'20 min',t:1200,items:['Straight-on blocks','Lateral blocks','Block and recover','Random blocking']},
+    {n:'Finisher',d:'10 min',t:600,items:['Randomized blocking, 5 balls. Repeat until clean.']}]},
+  B:{focus:'Transfer, throw, situations',steps:[
+    {n:'Receiving warm-up',d:'5 min',t:300,items:['Glove straight-on','Receiving on the move']},
+    {n:'Throwing',d:'15 min',t:900,id:'t2',items:['Glove-to-hand transfers','Quick feet, no ball','Catch, transfer, throw: vary locations','Throws to second, game speed'],counts:[['c','Throws to second',99]]},
+    {n:'Game situations',d:'15 min',t:900,items:['Bunt coverage','Dropped third strike','Wild pitch / passed ball','Foul pop-ups']},
+    {n:'Finisher',d:'10 min',t:600,items:['Catcher chaos: mix blocks, bunt, pop-up, throw']}]}}},
+infield:{name:'Infield',about:'45 min',cue:1,goal:{off:1,in:1},sides:{
+  A:{focus:'Range and feet',steps:infield('Feet to the ball. Backhand, glove side, forehand, in-between hops.')},
+  B:{focus:'Exchange and throws',steps:infield('Get to the throwing position. Clean exchange, slow rolls, charges, throws to first.')}}},
+recovery:{name:'Recovery',about:'5–8 min after throwing or catching',auto:1,foot:'Sleep 8–10 hours. Protein with every meal, drink water.',sides:{'':{steps:[
+  {n:'Hip flexor stretch',d:'45 s / side',t:45,r:sides},{n:'90/90 hold',d:'45 s / side',t:45,r:sides},{n:'Deep squat hold, heels down',d:'60 s',t:60},
+  {n:'Cross-body shoulder stretch',d:'30 s / side',t:30,r:sides},{n:'Open books',d:'6 / side',items:['Left','Right']},{n:'Easy walk',d:'5 min',t:300}]}}}}
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+for(const c of Object.values(CARDS))for(const s of Object.values(c.sides))for(const st of s.steps)st.id??=slug(st.n)
+
+export const CARDS_PER_DAY=2
+export const STACK=Object.keys(CARDS).filter(c=>CARDS[c].goal)
