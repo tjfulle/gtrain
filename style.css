@@ -141,3 +141,8 @@ th.n,td.n{padding-right:24px}
 .setbtns{display:flex;justify-content:space-between}.setbtns button{color:var(--accent);font-weight:500;padding-inline:4px}
 .timer.rest{position:sticky;bottom:8px;display:flex;align-items:center;gap:14px;padding:10px 16px;text-align:left}
 .timer.rest .lab{flex:1;font-size:16px;min-height:0}.timer.rest output{font-size:28px;letter-spacing:0}.timer.rest button{font-weight:600}
+
+.quiet{display:block;margin:4px auto 0;color:var(--soft);font-size:15px}
+#play header .mid{text-align:center}
+#play .paper{padding-block:4px}#play .paper .rows li:first-child{border:0}
+#play footer .go:only-child{flex:1}#play footer .go{padding-inline:10px}

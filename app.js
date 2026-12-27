@@ -9,7 +9,7 @@ const stepRows=(c,s,full)=>`<ol class="rows">${movements(c,s).map((x,i)=>{
   return`<li><button data-act="start" data-c="${c}" data-s="${s}" data-i="${i}"><span class="num ${done?'on':''}">${done?'✓':i+1}</span><span>${esc(x.n)}${x.choose&&usual(x)?`<small>${esc(exercises(x,true).find(e=>e.id===drafts[c+s]?.data[x.id]?.v)?.n||usual(x).n)}</small>`:''}</span><span class="dose">${esc(x.d||(x.items?list.length+' drills':''))}</span></button>${full&&list.length&&!x.choose?`<p class="sub">${list.map(e=>esc(e.n+(e.d?' '+e.d:''))).join(' · ')}</p>`:''}</li>`
 }).join('')}</ol>`
 const tick=on=>`<span class="tick ${on?'on':''}" aria-hidden="true">${on?'✓':''}</span>`
-const resumeLabel=(c,s,label)=>drafts[c+s]?'Resume':label
+const startLabel=(c,s)=>drafts[c+s]?'Resume workout':'Start workout'
 
 const VIEWS={
 today(){
@@ -19,11 +19,11 @@ today(){
   const hour=new Date().getHours(),when=hour<12?'This morning':hour<17?'This afternoon':'This evening'
   const strip=!did('warmup')?['warmup','Warm up first']:done.some(x=>CARDS[x.c].recover)&&!did('recovery')?['recovery','Recovery, 5–8 min']:null
   return`<div class="top"><div class="wrap"><h1>gtrain</h1>
-  ${strip?`<button class="strip" data-act="start" data-c="${strip[0]}" data-s="">${strip[1]}<span>Go</span></button>`:''}
+  ${strip?`<button class="strip" data-act="start" data-c="${strip[0]}" data-s="">${strip[1]}<span>${drafts[strip[0]]?'Resume':'Start'}</span></button>`:''}
   ${finished?`<article class="paper" style="margin-top:18px"><div class="head"><h2>Done for today</h2></div><p>${dealt.map(x=>title(x.c,x.s)).join(', ')}</p><button class="alt" data-act="extra">Pick another card</button></article>`
   :`<div class="pickcard" role="group" aria-label="Choose a card">${STACK.map(k=>`<button data-act="choose" data-c="${k}" aria-pressed="${k===c}">${CARDS[k].name.split(' ')[0]}${did(k)?' ✓':''}</button>`).join('')}</div>
   <article class="paper"><div class="head"><p class="soft">${when}</p><h2>${title(c,s)}</h2><p class="soft">${CARDS[c].sides[s].focus||CARDS[c].about}</p></div>${stepRows(c,s)}
-  <div class="act"><button class="alt" data-act="mark" data-c="${c}" data-s="${s}">Done</button><button class="go" data-act="start" data-c="${c}" data-s="${s}">${resumeLabel(c,s,'Go')}</button></div></article>`}
+  <div class="act"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button></div><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button></article>`}
   <p class="small">Arm pain? Stop and tell your coach.</p></div></div>`
 },
 cards(){
@@ -56,23 +56,22 @@ const saveDraft=()=>write('gt-drafts',drafts)
 const steps=()=>movements(play.c,play.s)
 const D=()=>play.data[steps()[play.i].id]??={}
 function start(c,s,i){
-  play=drafts[c+s]??={c,s,i:0,start:Date.now(),elapsed:0,since:null,cue:'',data:{},auto:!!CARDS[c].auto}
-  if(i!==undefined)play.i=+i
+  for(const k in drafts)if(k!==c+s)stopClock(drafts[k])
+  play=drafts[c+s]??={c,s,i:null,start:Date.now(),elapsed:0,since:null,cue:'',data:{},auto:!!CARDS[c].auto}
+  play.i=i===undefined?null:+i
   play.since??=Date.now()
-  play.i=Math.min(play.i,steps().length-1)
   saveDraft();tm=null
   closeDialog();$('#toast').hidden=true;$('#play').hidden=false;$('#app').inert=true
   navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})
   renderPlay()
 }
-// Working time: runs while the session is open, phone locked or not. Close and Pause stop it.
-const elapsed=()=>play.elapsed+(play.since?Date.now()-play.since:0)
-function pause(){play.elapsed=elapsed();play.since=null;saveDraft()}
-const paintClock=()=>play&&document.querySelectorAll('.clock').forEach(e=>e.textContent=clockText(Math.floor(elapsed()/1000)))
+// The clock runs from Start to Finish, phone locked or not. Only Pause, or starting another workout, stops it.
+const elapsed=p=>p.elapsed+(p.since?Date.now()-p.since:0)
+function stopClock(p){p.elapsed=elapsed(p);p.since=null}
+const paintClock=()=>play&&document.querySelectorAll('.clock').forEach(e=>e.textContent=clockText(Math.floor(elapsed(play)/1000)))
 const clockText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
 setInterval(paintClock,1000)
 function leave(){
-  if(drafts[play.c+play.s])pause()
   play=null;tm=null;wake?.release();wake=null
   $('#play').hidden=true;$('#app').inert=false;render()
 }
@@ -82,32 +81,40 @@ function nextStep(){
   const n=steps().length,ahead=Array.from({length:n-1},(_,k)=>(play.i+1+k)%n)
   return ahead.find(i=>!play.data[steps()[i].id]?.done)??-1
 }
-function renderList(){
-  $('#play header').innerHTML=`<div><b>${title(play.c,play.s)}</b><button data-act="leave">Close</button></div>`
-  $('#play footer').innerHTML=`<div><button class="alt" data-act="pause">${play.since?'Pause':'Resume'}</button><button class="go" data-act="finish">Done</button></div>`
-  $('#step').innerHTML=`<div><p class="total ${play.since?'':'paused'}"><span class="clock"></span></p>${steps().map(x=>{
-    const list=exercises(x),row=(n,d)=>`<li><span>${esc(n)}</span><span class="dose">${esc(d||'')}</span></li>`
-    return`${list.length?`<h3>${esc(x.n)}</h3>`:''}<ul class="read">${list.length?list.map(e=>row(e.n,e.d)).join(''):row(x.n,x.d)}</ul>${noteText(x)}`
-  }).join('')}${steps().flatMap(x=>(x.counts||[]).map(q=>counter(x,q))).join('')}</div>`
-  paintClock()
-}
+// play.i is the open exercise, or null for the workout itself.
 function renderPlay(){
-  if(CARDS[play.c].list){renderList();$('#step').scrollTop=0;return}
-  const st=steps(),x=st[play.i],o=CARDS[play.c]
-  $('#play header').innerHTML=`<div><b>${title(play.c,play.s)}<small>Step ${play.i+1} of ${st.length} · <span class="clock"></span></small></b><button data-act="leave">Close</button><button data-act="finish">Done</button></div><div class="seg">${st.map((q,i)=>`<button data-act="jump" data-i="${i}" class="${i===play.i?'now':hasWork(play.data[q.id])?'on':''}" aria-label="Go to step ${i+1}, ${esc(q.n)}"><i></i></button>`).join('')}</div>`
-  $('#play footer').innerHTML=`<div><button class="alt" data-act="jump" data-i="${play.i-1}" ${play.i?'':'disabled style="opacity:.35"'}>Back</button>${nextStep()>=0?`<button class="go" data-act="next">Next</button>`:'<button class="go" data-act="finish">Done</button>'}</div>`
-  renderStep();$('#step').scrollTop=0
-  paintClock()
+  play.i===null?renderWorkout():renderExercise()
+  $('#step').scrollTop=0
+}
+function renderWorkout(){
+  const{c,s}=play,o=CARDS[c],lastCue=log().filter(q=>q.c===c&&q.cue).at(-1)?.cue
+  $('#play header').innerHTML=`<div><button data-act="leave">‹ Home</button><b class="mid">${title(c,s)}</b><button data-act="pause">${play.since?'Pause':'Resume'}</button></div>`
+  $('#play footer').innerHTML='<div><button class="go" data-act="finish">Finish workout</button></div>'
+  $('#step').innerHTML=`<div><p class="total ${play.since?'':'paused'}"><span class="clock"></span></p>
+  ${o.cue?`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(lastCue?'Last time: '+lastCue:'One thing to think about')}"></label>`:''}
+  ${o.list?readList():`<div class="paper">${stepRows(c,s)}</div>`}
+  <button class="quiet" data-act="discard">Cancel this workout</button>${tm?.rest?restBar():''}</div>`
+  paintClock();paintTimer()
+}
+const readList=()=>steps().map(x=>{
+  const list=exercises(x),row=(n,d)=>`<li><span>${esc(n)}</span><span class="dose">${esc(d||'')}</span></li>`
+  return`${list.length?`<h3>${esc(x.n)}</h3>`:''}<ul class="read">${list.length?list.map(e=>row(e.n,e.d)).join(''):row(x.n,x.d)}</ul>${noteText(x)}`
+}).join('')+steps().flatMap(x=>(x.counts||[]).map(q=>counter(x,q))).join('')
+function renderExercise(){
+  const st=steps(),to=nextStep()
+  $('#play header').innerHTML=`<div><b>${title(play.c,play.s)}<small>Exercise ${play.i+1} of ${st.length} · <span class="clock"></span></small></b></div><div class="seg">${st.map((q,i)=>`<button data-act="jump" data-i="${i}" class="${i===play.i?'now':hasWork(play.data[q.id])?'on':''}" aria-label="Go to ${esc(q.n)}"><i></i></button>`).join('')}</div>`
+  $('#play footer').innerHTML=`<div>${to<0?'<button class="go" data-act="workout">Back to workout</button>':`<button class="alt" data-act="workout">‹ Workout</button><button class="go" data-act="next">Next: ${esc(st[to].n)}</button>`}</div>`
+  renderStep();paintClock()
 }
 function initTimer(x){
-  if(tm?.id===x.id)return
+  if(tm?.rest||tm?.id===x.id)return
   tm=x.t?{id:x.id,rounds:x.r||[''],len:x.t,i:0,phase:'work',left:x.t,run:false}:null
 }
 function renderStep(){
   const x=steps()[play.i],d=D(),o=CARDS[play.c]
   initTimer(x)
   let h=`<div><h2>${esc(x.n)}</h2><p><span class="dose">${esc(x.d||'')}</span></p>${x.note?`<p class="soft">${esc(x.note)}</p>`:''}</div>`
-  if(o.cue)h=`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(log().filter(s=>s.c===play.c&&s.cue).at(-1)?.cue?'Last time: '+log().filter(s=>s.c===play.c&&s.cue).at(-1).cue:'One thing to think about')}"></label>`+h
+  if(play.cue)h=`<p class="soft">Cue: ${esc(play.cue)}</p>`+h
   h+=noteText(x)
   if(tm&&!tm.rest)h+=timerBox()
   if(x.lift)h+=liftBox(x,d)
@@ -198,7 +205,7 @@ function phaseEnd(){
   if(tm.phase==='ready'){setPhase('work',tm.len);beep(1320,350);return}
   beep(660,900);navigator.vibrate?.([200,100,200])
   if(tm.i<tm.rounds.length-1){tm.i++;setPhase('ready',5);return}
-  if(tm.rest){tm=null;renderStep();return}
+  if(tm.rest){tm=null;redraw();return}
   D().done=1;saveDraft()
   const to=nextStep(),nx=steps()[to],here=steps()[play.i]
   if(play.auto&&nx?.t&&!here.counts){play.i=to;tm=null;saveDraft();renderPlay();setPhase('ready',5);paintTimer();return}
@@ -219,7 +226,7 @@ function saveSession(o){picked='';extra=false;const k='s-'+Date.now().toString(3
 function cardDialog(c,s=nextSide(c)){
   const o=CARDS[c],e=o.sides[s],both=!('' in o.sides)
   dialog(`<h2>${title(c,s)}</h2><p class="soft">${e.focus||o.about}</p>${both?`<div class="chips" style="margin-top:12px">${['A','B'].map(v=>`<button data-act="card" data-c="${c}" data-s="${v}" aria-pressed="${v===s}">Side ${v}${v===nextSide(c)?', next up':''}</button>`).join('')}</div>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft" style="margin-top:10px">${o.foot}</p>`:''}
-  <div class="stk"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${resumeLabel(c,s,'Go')}</button><button class="alt" data-act="mark" data-c="${c}" data-s="${s}">Done, back of the stack</button><button class="alt" data-act="close">Close</button></div>`)
+  <div class="stk"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button><button class="alt" data-act="close">Close</button></div>`)
 }
 const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
 let gotMinutes
@@ -231,20 +238,26 @@ const ACT={
   ...sharedActions(()=>{settings();render()}),
   settings,leave,
   card:b=>cardDialog(b.c,b.s),
-  start:b=>start(b.c,b.s||'',b.i),
+  start:b=>play?openStep(+b.i):start(b.c,b.s||'',CARDS[b.c].list?undefined:b.i),
   mark:b=>askMinutes(title(b.c,b.s),min=>{
     const id=b.c+(b.s||''),k=saveSession({c:b.c,s:b.s||'',min,data:doneData(drafts[id]?.data||{})})
     delete drafts[id];saveDraft();render()
     toast(title(b.c,b.s)+' logged.',()=>{put(k,null);render()})
   }),
   minutes:b=>{closeDialog();gotMinutes(+b.v||undefined)},
-  pause:()=>{play.since?pause():play.since=Date.now();redraw()},
+  pause:()=>{play.since?stopClock(play):play.since=Date.now();redraw()},
   choose:b=>{picked=b.c;render()},
   extra:()=>{extra=true;picked=deal()[0]||STACK[0];render()},
   more:()=>{shown+=40;render()},
   del:b=>{const v=db[b.k];put(b.k,null);render();toast('Deleted.',()=>{put(b.k,v);render()})},
-  jump:b=>{const i=+b.i;if(i<0||i>=steps().length)return;play.i=i;tm=null;saveDraft();renderPlay()},
-  next:()=>{D().done=1;ACT.jump({i:nextStep()})},
+  jump:b=>{const i=+b.i;if(i<0||i>=steps().length)return;openStep(i)},
+  next:()=>{D().done=1;openStep(nextStep())},
+  workout:()=>{if(nextStep()<0)D().done=1;openStep(null)},
+  discard:()=>{
+    const p=play,k=p.c+p.s
+    delete drafts[k];saveDraft();leave()
+    toast('Workout canceled.',()=>{drafts[k]=p;saveDraft();render()})
+  },
   item:b=>{const q=D().items??={};q[b.id]?delete q[b.id]:q[b.id]=true;redraw()},
   box:b=>{const d=D();d.sets??=[];d.sets[b.i]=!d.sets[b.i];redraw()},
   pick:b=>{
@@ -272,11 +285,11 @@ const ACT={
   dropset:()=>{D().sets.pop();redraw()},
   tgo:()=>{if(tm.phase==='done'){tm.i=0;setPhase('ready',5)}else if(tm.run)tm.run=false;else if(tm.left===tm.len&&tm.i===0&&tm.len<=60)setPhase('ready',5);else setPhase(tm.phase,tm.left);paintTimer()},
   treset:()=>{tm=null;renderStep()},
-  tstop:()=>{tm=null;renderStep()},
+  tstop:()=>{tm=null;redraw()},
   auto:()=>{play.auto=!play.auto;redraw()},
   note:()=>noteDialog(steps()[play.i],redraw),
   finish:()=>{
-    const min=Math.round(elapsed()/60000)
+    const min=Math.round(elapsed(play)/60000)
     // Under a minute means it wasn't timed. Over two hours, it was probably left open.
     if(min<1||min>120)askMinutes(title(play.c,play.s),finish)
     else finish(min)
@@ -290,7 +303,7 @@ function doneData(data){
   return out
 }
 function finish(min){
-  pause()
+  stopClock(play)
   const p=play,data=doneData(p.data),wins=[]
   for(const x of steps()){
     const d=data[x.id]
@@ -301,9 +314,14 @@ function finish(min){
   }
   const k=saveSession({c:p.c,s:p.s,min,cue:p.cue.trim(),data})
   delete drafts[p.c+p.s];saveDraft();location.hash='today';leave();scrollTo(0,0)
-  toast(`${title(p.c,p.s)} done, back of the stack.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
+  toast(`${title(p.c,p.s)} finished.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
 }
-function redraw(){saveDraft();const t=$('#step').scrollTop;CARDS[play.c].list?renderList():renderStep();$('#step').scrollTop=t}
+function openStep(i){
+  play.i=i
+  if(!tm?.rest)tm=null
+  saveDraft();renderPlay()
+}
+function redraw(){saveDraft();const t=$('#step').scrollTop;play.i===null?renderWorkout():renderStep();$('#step').scrollTop=t}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
   if(!b||b.disabled)return

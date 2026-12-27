@@ -44,7 +44,7 @@ It picks the card whose next session is due earliest in the week, `(done + 1) / 
 
 ## Time
 
-The clock runs while a card is open, phone locked or not. Close and Pause stop it. If a card is marked done without the clock, or it ran over two hours, the app asks how long it took. Times can be corrected in the admin log.
+The clock runs from Start workout to Finish workout, phone locked or not. Only Pause, or starting another workout, stops it. If a card is marked "Already did it", or it ran over two hours, the app asks how long it took. Times can be corrected in the admin log.
 
 Cards with `list:1` in `cards.js` (warmup and throwing) are one screen to read, with the clock and no per-drill logging.
 
