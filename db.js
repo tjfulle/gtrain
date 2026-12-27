@@ -1,0 +1,174 @@
+import{CARDS,CARDS_PER_DAY,STACK}from'./cards.js'
+import{syncDb}from'./sync.js'
+
+// ---------- Storage: one key-value map, kept on the device and synced to GitHub ----------
+// s-<id>                  session {ts, c card, s side, min, cue, data {movement id: what was done}}
+// x-<slot>.<exercise id>  exercise added or edited {slot, id, n, url, hidden}
+// m-<card>.<side>.<id>    movement added or hidden {c, s, id, n, d, type, sets, lo, hi, t, hidden}
+// n-<movement id>         coaching note
+// season
+export const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
+export const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
+export const db=read('gt-db',{})
+export const sync=read('gt-sync',null)||{repo:read('td-sync',{}).repo,token:read('td-sync',{}).token,dirty:{}}
+const VALID_KEY=/^([sxmn]-[\w.-]+|season)$/
+
+let listener=()=>{},timer,running=false
+export const onSync=fn=>{listener=fn}
+
+export function put(k,v){
+  v===null?delete db[k]:db[k]=v
+  sync.dirty[k]=(sync.dirty[k]||0)+1
+  const saved=write('gt-db',db)
+  write('gt-sync',sync)
+  if(!saved)sync.error='This device’s storage is full or blocked, so changes may be lost.'
+  clearTimeout(timer);timer=setTimeout(runSync,2000)
+}
+
+export async function runSync(){
+  if(!sync.token||running)return
+  running=true
+  const sent={...sync.dirty}
+  let changed=false,conflict=false
+  try{
+    const{data,sha}=await syncDb(sync,{...db},sent,sync.sha)
+    for(const k in sent)if(sync.dirty[k]===sent[k])delete sync.dirty[k]
+    for(const k of new Set([...Object.keys(db),...Object.keys(data)]))
+      if(!sync.dirty[k]&&JSON.stringify(db[k])!==JSON.stringify(data[k])){
+        changed=true
+        k in data?db[k]=data[k]:delete db[k]
+      }
+    Object.assign(sync,{sha,at:Date.now(),error:''})
+    write('gt-db',db)
+  }catch(e){
+    conflict=e.status===409
+    sync.error=e.status===401?'GitHub rejected the token. It may have expired.'
+      :e.status===403||e.status===404?'The token can’t write to that repo. Check the repo name and the Contents permission.'
+      :'Couldn’t reach GitHub. It will try again.'
+  }
+  running=false
+  write('gt-sync',sync)
+  if(conflict){clearTimeout(timer);timer=setTimeout(runSync,1000)}
+  listener(changed)
+}
+
+const markAll=()=>Object.fromEntries(Object.keys(db).map(k=>[k,1]))
+export async function connect(repo,token){
+  Object.assign(sync,{repo,token,sha:'',error:'',dirty:markAll()})
+  await runSync()
+  if(!sync.error)return''
+  const error=sync.error
+  disconnect()
+  return error
+}
+export function disconnect(){Object.assign(sync,{token:'',sha:'',at:0,error:''});write('gt-sync',sync)}
+
+export function restore(text){
+  const o=JSON.parse(text)
+  const keys=Object.keys(o).filter(k=>VALID_KEY.test(k)&&o[k]&&typeof o[k]==='object'&&(!k.startsWith('s-')||typeof o[k].c==='string'&&Number.isFinite(o[k].ts)))
+  if(!keys.length)throw new Error('No entries')
+  keys.forEach(k=>put(k,o[k]))
+  return keys.length
+}
+
+// ---------- Dates ----------
+export const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+export const fmtDay=ts=>new Date(ts).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
+export const weekStart=(back=0)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7-7*back);return+d}
+
+// ---------- Movements and their exercises: the starting deck plus the database ----------
+export const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+const withPrefix=p=>Object.entries(db).filter(([k])=>k.startsWith(p)).map(([,v])=>v)
+const TYPES={
+  lift:m=>({lift:{sets:m.sets,lo:m.lo,hi:m.hi},choose:[],d:m.d||`${m.sets} × ${m.lo===m.hi?m.lo:m.lo+'–'+m.hi}`}),
+  timed:m=>({t:m.t,d:m.d||m.t+' s'}),
+  sets:m=>({sets:m.sets}),
+  check:()=>({})
+}
+const fill=(x,c,s)=>{const id=x.id||slug(x.n);return{...x,id,slot:[c,s,id].filter(Boolean).join('.')}}
+export function movements(c,s,all=false){
+  const saved=withPrefix('m-').filter(m=>m.c===c&&m.s===s)
+  const own=CARDS[c].sides[s].steps.map(x=>fill(x,c,s)).map(x=>({...x,hidden:saved.find(m=>m.id===x.id)?.hidden}))
+  const added=saved.filter(m=>TYPES[m.type]).map(m=>({...fill({id:m.id,n:m.n,d:m.d,...TYPES[m.type](m)},c,s),hidden:m.hidden,added:true}))
+  return[...own,...added].filter(x=>all||!x.hidden)
+}
+export const listKind=x=>x.choose?'choose':x.pick?'pick':x.items?'items':''
+export function exercises(x,all=false){
+  const kind=listKind(x)
+  if(!kind)return[]
+  const saved=withPrefix('x-').filter(e=>e.slot===x.slot)
+  const own=x[kind].map(e=>{const[n,d]=[].concat(e);return{id:slug(n),n,d}}).map(e=>({...e,...saved.find(q=>q.id===e.id)}))
+  const added=saved.filter(e=>!own.some(q=>q.id===e.id)).map(e=>({...e,added:true}))
+  return[...own,...added].filter(e=>all||!e.hidden)
+}
+export function saveExercise(x,{id,n,url,hidden}){
+  id??=slug(n)
+  const v={slot:x.slot,id,n}
+  if(url)v.url=url
+  if(hidden)v.hidden=true
+  put('x-'+x.slot+'.'+id,v)
+  return id
+}
+const everyMovement=()=>Object.entries(CARDS).flatMap(([c,o])=>Object.keys(o.sides).flatMap(s=>movements(c,s,true)))
+export const title=(c,s)=>(CARDS[c]?.name||c)+(s?' '+s:'')
+
+// ---------- The log ----------
+export const log=()=>Object.entries(db).filter(([k])=>k.startsWith('s-')).map(([k,v])=>({k,...v})).sort((a,b)=>a.ts-b.ts)
+export const lastOf=c=>log().filter(s=>s.c===c).at(-1)
+export const nextSide=c=>CARDS[c].sides['']?'':lastOf(c)?.s==='A'?'B':'A'
+export const season=()=>db.season?.v||'off'
+export const goal=c=>CARDS[c].goal?.[season()]
+export const week=c=>log().filter(s=>s.c===c&&s.ts>=weekStart())
+export const todayLog=()=>log().filter(s=>dayKey(new Date(s.ts))===dayKey())
+// Suggest the card whose next session is due earliest in the week: (done + 1) / goal.
+// Ties go to the card done longest ago. No card is suggested twice in a day.
+export function deal(){
+  const today=todayLog().map(s=>s.c)
+  const due=c=>(week(c).length+1)/goal(c)
+  return STACK.filter(c=>!today.includes(c)).sort((a,b)=>due(a)-due(b)||(lastOf(a)?.ts||0)-(lastOf(b)?.ts||0))
+}
+export const entries=(id,v)=>log().filter(s=>s.data?.[id]&&(v===undefined||(s.data[id].v||'')===v)).map(s=>({ts:s.ts,...s.data[id]}))
+export const lastLift=(id,v)=>entries(id,v).filter(e=>e.sets?.some(Boolean)).at(-1)
+export const topRange=(x,e)=>x.lift.hi&&Array.from({length:x.lift.sets},(_,i)=>e.sets?.[i]).every(q=>q&&q.r>=x.lift.hi)
+export const countBest=(id,k)=>{const a=entries(id).map(e=>e.counts?.[k]).filter(Number.isFinite);return a.length?{last:a.at(-1),best:Math.max(...a)}:null}
+export const setsText=(sets,lift)=>sets.filter(Boolean).map(q=>lift?.lo||!lift?`${q.w?q.w+' × ':''}${lift&&q.r<lift.lo?'under '+lift.lo:q.r}`:q.w?q.w+' lb':'done').join(', ')
+
+// Everything measurable, built from the log so that retired exercises keep their charts.
+export function metrics(){
+  const out=[],moves=everyMovement()
+  const add=(id,name,pts,o={})=>{pts=pts.filter(p=>Number.isFinite(p.v));if(pts.length)out.push({id,name,pts,...o})}
+  add('sixty','Timed 60',entries('sixty').map(e=>({ts:e.ts,v:e.num})),{low:true,u:'seconds'})
+  add('qr','Quick release, best set',entries('qr').map(e=>({ts:e.ts,v:Math.max(...Object.values(e.counts||{}))})),{u:'throws in 20 s'})
+  add('ld','Hard line drives',entries('ld').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'of 5'})
+  add('t2','Throws to second',entries('t2').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'throws'})
+  const lifts=new Map()
+  for(const s of log())for(const[id,d]of Object.entries(s.data||{})){
+    const sets=(d.sets||[]).filter(q=>q?.r)
+    if(!sets.length)continue
+    const key=id+'|'+(d.v||'')
+    if(!lifts.has(key))lifts.set(key,[])
+    lifts.get(key).push({ts:s.ts,v:Math.max(...sets.map(q=>q.w||0))||undefined,sets})
+  }
+  for(const[key,pts]of lifts){
+    const[id,v]=key.split('|'),x=moves.find(m=>m.id===id),name=x&&exercises(x,true).find(e=>e.id===v)?.n||v||x?.n||id
+    out.push({id:key,name,movement:x?.n||id,lift:x?.lift||{},all:pts,pts:pts.filter(p=>p.v),u:'lb, top set'})
+  }
+  return out
+}
+
+// One line per movement done in a session: [name, what was done]
+export function describe(session){
+  const moves=CARDS[session.c]?.sides[session.s]?movements(session.c,session.s,true):[]
+  return Object.entries(session.data||{}).map(([id,d])=>{
+    const x=moves.find(m=>m.id===id),list=x?exercises(x,true):[],name=q=>list.find(e=>e.id===q)?.n||q,bits=[]
+    if(d.v)bits.push(name(d.v))
+    if(d.sets?.some(q=>q?.r))bits.push(setsText(d.sets,x?.lift))
+    else if(d.sets?.some(Boolean))bits.push(d.sets.filter(Boolean).length+' sets')
+    if(d.pick?.length)bits.push(d.pick.map(name).join(', '))
+    if(d.items&&Object.keys(d.items).length)bits.push(Object.keys(d.items).map(name).join(', '))
+    for(const[k,n]of Object.entries(d.counts||{}))bits.push((x?.counts?.find(q=>q[0]===k)?.[1]||k)+' '+n)
+    if(d.num)bits.push(d.num+' s')
+    return[x?.n||id,bits.join(': ')||'Done']
+  })
+}
+export{CARDS,CARDS_PER_DAY,STACK}

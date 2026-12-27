@@ -1,15 +1,17 @@
-// The cards. Edit drills, doses and weekly goals here.
+// The starting deck. Exercises and movements added in the app or admin live in the database, not here.
 //
-// Card fields: about, goal (sessions per week, off-season and in-season), foot (printed rule),
-// cue (ask for today's cue), auto (hands-free timers), recover (offer recovery afterward)
-// Step fields: n name, d dose, note, t seconds, r timer rounds, items checklist, sets tap boxes,
-// lift {sets,lo,hi,v variants,rest}, counts [[key,label,max]], num decimal entry, pick options
+// Card: about, goal (sessions per week, off-season and in-season), foot (printed rule),
+//   cue (ask for today's cue), auto (hands-free timers), recover (offer recovery afterward)
+// Movement: n name, d dose, note, t seconds, r timer rounds, sets tap boxes, counts [[key,label,max]],
+//   num decimal entry, lift {sets,lo,hi,rest}, and one list of exercises:
+//   choose (dropdown, do one), pick (tick 2-4) or items (checklist)
+// A movement's history is filed under its id, which defaults to its name.
 const shuffle={n:'Shuffle progression',d:'Down and back each',items:['Fielding position, L/R','Backhand, shuffle left','Forehand, shuffle right','Ready position to sprint','Lateral, hand in glove','Lateral to scap squeeze','Lateral to throw']}
 const hops=['Funneling','Short hop, straight on','Short hop, backhand','Short hop, glove side']
 const infield=focus=>[shuffle,{n:'Hands 1: no glove',d:'~5 each',items:hops},{n:'Hands 2: with glove',d:'~5 each',items:hops},{n:'Hands 3: glove to power position',d:'~5 each',items:hops},{n:'Choose your hop'},{n:'Fungos',d:'Rest of session',note:focus}]
 const hitting=pick=>[
   {n:'Activation',d:'30 s each, no swings',t:30,r:['See saw','Half turn','Full turn']},
-  {n:'Tee',d:'10 swings each',note:'Start with Swing away, then pick 2–4 drills.',pick},
+  {n:'Tee',d:'10 swings each',note:'Start with Swing away, then pick 2–4 drills.',pick:['Swing away',...pick]},
   ...['Soft toss (focused)','Overhand toss','Machine'].map(n=>({n,d:'2–3 rounds × 5–8',sets:3,note:'Third round is optional.'})),
   {n:'Challenge round',d:'5 swings',note:'If time. Count hard line drives. Beat last time.',id:'ld',counts:[['c','Hard line drives',5]]}]
 const s30=(n,note)=>({n,d:'30 s',t:30,note}),sides=['Left','Right']
@@ -30,19 +32,19 @@ speed:{name:'Speed',about:'Warm up first',foot:'Walk back between reps. Full rec
   B:{focus:'Max velocity',steps:[{n:'Single-leg hops',d:'3 × 4 / side',sets:3},{n:'Skater bounds',d:'3 × 4 / side',sets:3},{n:'30 yd fly',d:'4 reps',note:'20 build, 10 fast.',sets:4},{n:'Timed 60',d:'1 rep',note:'Once a week.',id:'sixty',num:'Time in seconds'}]}}},
 strength:{name:'Strength',about:'Rest 2–3 min on lifts 1–2',foot:'Top of range on every set? Add weight.',goal:{off:2,in:1},sides:{
   A:{focus:'Squat, press, row',steps:[
-    {n:'Squat',d:'4 × 4–6',lift:{sets:4,lo:4,hi:6,rest:1,v:['Front','Back','Goblet','Trap bar']}},
-    {n:'Chest press',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,rest:1,v:['Bench','DB','Machine']}},
-    {n:'Row',d:'3 × 8–10',note:'Any row.',lift:{sets:3,lo:8,hi:10}},
-    {n:'Single-leg squat',d:'3 × 6–8 / side',lift:{sets:3,lo:6,hi:8,v:['Split squat','Step-up','Lunge']}},
-    {n:'Anti-rotation core',d:'3 × 10 / side',note:'Pallof press or similar.',lift:{sets:3,lo:10,hi:10}},
-    {n:'Calf raise',d:'3 × 10–15',lift:{sets:3,lo:10,hi:15}}]},
+    {n:'Squat',d:'4 × 4–6',lift:{sets:4,lo:4,hi:6,rest:1},choose:['Back squat','Front squat','Goblet squat','Trap bar squat']},
+    {n:'Chest press',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,rest:1},choose:['Barbell bench','DB bench','Incline DB bench','Machine press','Push-up']},
+    {n:'Row',d:'3 × 8–10',lift:{sets:3,lo:8,hi:10},choose:['Barbell row','DB row','Cable row','Chest-supported row','Inverted row']},
+    {n:'Single-leg squat',d:'3 × 6–8 / side',lift:{sets:3,lo:6,hi:8},choose:['Split squat','Bulgarian split squat','Step-up','Reverse lunge']},
+    {n:'Anti-rotation core',d:'3 × 10 / side',lift:{sets:3,lo:10,hi:10},choose:['Pallof press','Half-kneeling Pallof press','Bear hold shoulder tap']},
+    {n:'Calf raise',d:'3 × 10–15',lift:{sets:3,lo:10,hi:15},choose:['Standing calf raise','Single-leg calf raise','Seated calf raise']}]},
   B:{focus:'Hinge, pull, overhead',steps:[
-    {n:'Hinge',d:'4 × 4–6',lift:{sets:4,lo:4,hi:6,rest:1,v:['Trap bar deadlift','RDL']}},
-    {n:'Vertical pull',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,rest:1,v:['Pull-up','Pulldown']}},
-    {n:'Overhead press',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,v:['Landmine','DB','Machine']}},
-    {n:'Hip extension',d:'3 × 8–10',lift:{sets:3,lo:8,hi:10,v:['Hip thrust','Single-leg RDL']}},
-    {n:'Carry',d:'3 × 30 yd',lift:{sets:3,v:['Farmer','Suitcase']}},
-    {n:'Med ball rotational throw',d:'3 × 5 / side',sets:3}]}}},
+    {n:'Hinge',d:'4 × 4–6',lift:{sets:4,lo:4,hi:6,rest:1},choose:['Trap bar deadlift','RDL','DB RDL']},
+    {n:'Vertical pull',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8,rest:1},choose:['Pull-up','Chin-up','Lat pulldown']},
+    {n:'Overhead press',d:'3 × 6–8',lift:{sets:3,lo:6,hi:8},choose:['Landmine press','DB overhead press','Machine overhead press']},
+    {n:'Hip extension',d:'3 × 8–10',lift:{sets:3,lo:8,hi:10},choose:['Hip thrust','Single-leg RDL']},
+    {n:'Carry',d:'3 × 30 yd',lift:{sets:3},choose:['Farmer carry','Suitcase carry']},
+    {n:'Med ball rotational throw',d:'3 × 5 / side',lift:{sets:3},choose:['Scoop toss','Shot put throw']}]}}},
 hitting:{name:'Hitting',about:'2 sessions a week',cue:1,goal:{off:2,in:2},sides:{
   A:{focus:'Path and plane',steps:hitting(['Bat path drill','Get on plane','Knob to knee','Crossover drill','Rock the baby'])},
   B:{focus:'Timing and lower half',steps:hitting(['Flamingo','Hit pause drill','Stride drill','Separation drill','Bounced ball','Kabooom'])}}},
@@ -62,8 +64,6 @@ infield:{name:'Infield',about:'45 min',cue:1,goal:{off:1,in:1},sides:{
 recovery:{name:'Recovery',about:'5–8 min after throwing or catching',auto:1,foot:'Sleep 8–10 hours. Protein with every meal, drink water.',sides:{'':{steps:[
   {n:'Hip flexor stretch',d:'45 s / side',t:45,r:sides},{n:'90/90 hold',d:'45 s / side',t:45,r:sides},{n:'Deep squat hold, heels down',d:'60 s',t:60},
   {n:'Cross-body shoulder stretch',d:'30 s / side',t:30,r:sides},{n:'Open books',d:'6 / side',items:['Left','Right']},{n:'Easy walk',d:'5 min',t:300}]}}}}
-const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
-for(const c of Object.values(CARDS))for(const s of Object.values(c.sides))for(const st of s.steps)st.id??=slug(st.n)
 
 export const CARDS_PER_DAY=2
 export const STACK=Object.keys(CARDS).filter(c=>CARDS[c].goal)

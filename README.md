@@ -1,51 +1,56 @@
-# Training deck
+# gtrain
 
-Baseball training cards for a phone. Open it, do the top card, tap Done.
+Baseball training cards for a phone, with an admin site for the coach. Static files on GitHub Pages: no build step and no server.
 
-Static files, no build step and no server. GitHub Pages serves the repo root.
+- Athlete app: https://tjfulle.github.io/gtrain/
+- Admin: https://tjfulle.github.io/gtrain/admin/
 
-## Put it on a phone
+This repo is public and holds only code and the starting deck. The training data lives in a private repo as `db.json`. The admin page is public too, but it shows nothing until a device is connected with a token.
 
-Open the site, then add it to the home screen (iPhone: Share, Add to Home Screen). After that it opens full screen and works with no signal.
+## Connect a device
 
-On iPhone the home screen app keeps its own storage, so add it before logging anything. Leave the ringer on to hear the timer beeps.
+1. Create a fine-grained GitHub token for the private data repo only, with Contents set to read and write.
+2. In the app (Cards, Settings and backup) or admin (Settings), paste it under Database.
 
-## Choosing
-
-Tap any card at the top to do that one instead of the suggestion. Tap any drill on a card to start there. Next goes to the first drill you haven't finished, so nothing is lost by going out of order.
-
-Weekly counts follow what was actually done, so the next suggestion adjusts.
-
-## How it suggests a card
-
-Each card has a weekly goal. The app suggests the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. A and B sides alternate. The week starts Monday.
-
-After two cards it says "Done for today".
-
-## Change the workouts
-
-Edit `cards.js`, on GitHub or locally, and push. It holds the drills, doses, weekly goals and `CARDS_PER_DAY`. The new version shows up the second time the app is opened.
-
-History is filed under each drill's `id`, which defaults to its name. To rename a drill and keep its history, add the old name's id:
-
-    {n:'Back squat', id:'squat', ...}
-
-Removing a drill or card keeps its past entries in the log.
+Each browser is connected once. On iPhone a home screen app keeps its own storage, so connect it from there, not from Safari. A connected device can read and change everything in the database.
 
 ## Data
 
-The log lives in the phone's browser storage, so the app works with no signal.
+`db.json` has one line per entry, and every sync is a commit, so any past state can be recovered.
 
-For a long-term record, it can also save to a private GitHub repo as `log.json`, one line per entry, with a commit for each update. To turn it on:
+| Key | Holds |
+| --- | --- |
+| `s-` | a finished session |
+| `x-` | an exercise added or edited |
+| `m-` | a movement added or hidden |
+| `n-` | a coaching note |
+| `season` | off-season or in-season |
 
-1. Create a private repo.
-2. Create a fine-grained token: only that repo, Contents read and write.
-3. In the app: Cards, Settings and backup, Long-term record. Paste the token.
+Each device works from its own copy and syncs when it has signal. Two devices can change different entries at the same time. If both change the same entry, the last to sync wins.
 
-The token is stored on that phone. Never put it, or the log, in this repo, which is public.
+Exercises are hidden, not deleted, and keep their id when renamed, so history stays attached.
 
-Any phone set up with a token sees the same log.
+## Change the deck
 
-## Run it locally
+Add or hide exercises and movements in admin. The athlete can also add an exercise from the dropdown while training.
 
-    python3 -m http.server
+`cards.js` holds the starting deck, weekly goals, card order and `CARDS_PER_DAY`. A movement's history is filed under its `id`, which defaults to its name. To rename one there, add its old id: `{n:'Bench', id:'chest-press', ...}`.
+
+Code changes show up the second time the app is opened. Database changes show up as soon as it syncs.
+
+## How it suggests a card
+
+It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. A and B sides alternate. The week starts Monday.
+
+## Files
+
+| File | Does |
+| --- | --- |
+| `cards.js` | the starting deck |
+| `db.js` | storage, sync scheduling and every question asked of the log |
+| `sync.js` | reads and writes `db.json` through the GitHub API |
+| `ui.js` | dialogs, charts and settings shared by both sites |
+| `app.js`, `admin.js` | the two sites |
+| `sw.js` | offline copy of the files |
+
+Run it locally with `python3 -m http.server`.
