@@ -42,6 +42,12 @@ Code changes show up the second time the app is opened. Database changes show up
 
 It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. A and B sides alternate. The week starts Monday.
 
+## Time
+
+The clock runs while a card is open, phone locked or not. Close and Pause stop it. If a card is marked done without the clock, or it ran over two hours, the app asks how long it took. Times can be corrected in the admin log.
+
+Cards with `list:1` in `cards.js` (warmup and throwing) are one screen to read, with the clock and no per-drill logging.
+
 ## Files
 
 | File | Does |

@@ -33,6 +33,20 @@ function submitExercise(){
   const id=saveExercise(x,{id:twin?.id||e?.id||freeId(x,n),n,url:url||twin?.url,hidden:e?.hidden})
   closeDialog();done(id)
 }
+let noting
+export function noteDialog(x,done){
+  noting={x,done}
+  dialog(`<h2>${esc(x.n)}</h2><div class="stk"><label class="cue" for="notetext">Coaching note or https:// video link<textarea id="notetext" rows="5" maxlength="2000">${esc(db['n-'+x.id]?.v||'')}</textarea></label><button class="go" data-act="savenote">Save note</button><button class="alt" data-act="close">Cancel</button></div>`)
+}
+function submitNote(){
+  const v=$('#notetext').value.trim()
+  put('n-'+noting.x.id,v?{v}:null)
+  closeDialog();noting.done()
+}
+export function noteText(x){
+  const v=db['n-'+x.id]?.v
+  return v?`<p class="tip">${esc(v).replace(/https:\/\/[^\s&]+(?:&#38;[^\s&]+)*/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u.slice(8,48)}</a>`)}</p>`:''
+}
 // A renamed exercise keeps its id, so a new one with its old name needs another.
 function freeId(x,n){
   const taken=exercises(x,true).map(e=>e.id),base=slug(n)
@@ -69,6 +83,7 @@ export const settingsPanel=()=>`<b>Season</b><div class="chips"><button data-act
 export const sharedActions=refresh=>({
   close:closeDialog,
   saveexercise:submitExercise,
+  savenote:submitNote,
   season:b=>{put('season',{v:b.v});refresh()},
   connect:async()=>{
     const repo=$('#repo').value.trim(),token=$('#token').value.trim()

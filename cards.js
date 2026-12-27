@@ -1,7 +1,7 @@
 // The starting deck. Exercises and movements added in the app or admin live in the database, not here.
 //
 // Card: about, goal (sessions per week, off-season and in-season), foot (printed rule),
-//   cue (ask for today's cue), auto (hands-free timers), recover (offer recovery afterward)
+//   list (one screen to read, with a clock), cue (ask for today's cue), auto (hands-free timers), recover (offer recovery afterward)
 // Movement: n name, d dose, note, t seconds, r timer rounds, sets tap boxes, counts [[key,label,max]],
 //   num decimal entry, lift {sets,lo,hi,rest}, and one list of exercises:
 //   choose (dropdown, do one), pick (tick 2-4) or items (checklist)
@@ -16,13 +16,13 @@ const hitting=pick=>[
   {n:'Challenge round',d:'5 swings',note:'If time. Count hard line drives. Beat last time.',id:'ld',counts:[['c','Hard line drives',5]]}]
 const s30=(n,note)=>({n,d:'30 s',t:30,note}),sides=['Left','Right']
 export const CARDS={
-warmup:{name:'Dynamic warmup',about:'Every day, before anything else',sides:{'':{steps:[
+warmup:{name:'Dynamic warmup',about:'Every day, before anything else',list:1,sides:{'':{steps:[
   {n:'Raise',items:[['Jog, arm circles forward and back','2 passes'],['Jumping jacks','× 20'],['High knees, butt kicks, carioca','1 pass each']]},
   {n:'Mobility',items:[['Inchworm push-ups','× 5'],['World’s greatest stretch','5 / side'],['Reverse lunge with rotation','5 / side'],['Lateral lunge','6 / side'],['90/90 hip switches','× 8'],['Open books','6 / side'],['Knee-to-wall ankle rocks','8 / side']]},
   {n:'Activation',items:[['Glute bridge','× 10'],['Side plank','20 s / side'],['Scap push-ups','× 10']]},
   {n:'Arm care',items:[['Pull-aparts','× 12'],['Rows','× 12'],['External rotation at side','10 / arm'],['External rotation at 90°','8 / arm'],['D1 diagonal pattern','10 / arm'],['D2 diagonal pattern','10 / arm'],['Serratus wall slides','× 10']]},
   {n:'Speed',items:[['Pogo hops','2 × 10'],['A-skips','2 passes'],['Lateral bounds, stick landing','4 / side'],['Shuffle 3-5-7 to sprint','2 / direction'],['Crossover step, 10 yd sprint','2 / direction'],['Build-ups 70, 80, 90%','1 each']]}]}}},
-throwing:{name:'Throwing routine',about:'4–5 days a week',auto:1,goal:{off:4,in:4},recover:1,sides:{'':{steps:[
+throwing:{name:'Throwing routine',about:'4–5 days a week',list:1,goal:{off:4,in:4},recover:1,sides:{'':{steps:[
   s30('Wrist flips','Optional'),...['Kneeling figure 8','Kneeling power position','Standing figure 8','Standing power position','Tempo arm swings','Boxers','Jump backs','180s','Throw on run'].map(n=>s30(n)),
   {n:'Long toss progression',d:'Build out'},{n:'On top from 70′',d:'Pull in'},
   {n:'Quick feet, quick release',d:'20 s × 2',t:20,r:['Set 1','Set 2'],note:'Count your throws.',id:'qr',counts:[['a','Set 1 throws',99],['b','Set 2 throws',99]]},

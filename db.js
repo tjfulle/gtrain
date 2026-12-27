@@ -2,7 +2,7 @@ import{CARDS,CARDS_PER_DAY,STACK}from'./cards.js'
 import{syncDb}from'./sync.js'
 
 // ---------- Storage: one key-value map, kept on the device and synced to GitHub ----------
-// s-<id>                  session {ts, c card, s side, min, cue, data {movement id: what was done}}
+// s-<id>                  session {ts, c card, s side, min (absent if not timed), cue, data {movement id: what was done}}
 // x-<slot>.<exercise id>  exercise added or edited {slot, id, n, url, hidden}
 // m-<card>.<side>.<id>    movement added or hidden {c, s, id, n, d, type, sets, lo, hi, t, hidden}
 // n-<movement id>         coaching note
@@ -119,6 +119,8 @@ export const nextSide=c=>CARDS[c].sides['']?'':lastOf(c)?.s==='A'?'B':'A'
 export const season=()=>db.season?.v||'off'
 export const goal=c=>CARDS[c].goal?.[season()]
 export const week=c=>log().filter(s=>s.c===c&&s.ts>=weekStart())
+export const minutes=sessions=>sessions.reduce((t,s)=>t+(+s.min||0),0)
+export const fmtMin=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'')
 export const todayLog=()=>log().filter(s=>dayKey(new Date(s.ts))===dayKey())
 // Suggest the card whose next session is due earliest in the week: (done + 1) / goal.
 // Ties go to the card done longest ago. No card is suggested twice in a day.

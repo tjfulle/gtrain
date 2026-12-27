@@ -1,12 +1,12 @@
-import{CARDS,CARDS_PER_DAY,STACK,countBest,dayKey,db,deal,entries,exercises,fmtDay,goal,lastLift,lastOf,log,metrics,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,write}from'./db.js'
-import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,settingsPanel,sharedActions,toast}from'./ui.js'
+import{CARDS,CARDS_PER_DAY,STACK,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,weekStart,write}from'./db.js'
+import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,noteDialog,noteText,settingsPanel,sharedActions,toast}from'./ui.js'
 
 const mmss=s=>s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s)
 
 // ---------- Main views ----------
 const stepRows=(c,s,full)=>`<ol class="rows">${movements(c,s).map((x,i)=>{
   const list=exercises(x),done=hasWork(drafts[c+s]?.data[x.id])
-  return`<li><button data-act="start" data-c="${c}" data-s="${s}" data-i="${i}"><span class="num ${done?'on':''}">${done?'✓':i+1}</span><span>${esc(x.n)}</span><span class="dose">${esc(x.d||(x.items?list.length+' drills':''))}</span></button>${full&&list.length?`<p class="sub">${list.map(e=>esc(e.n+(e.d?' '+e.d:''))).join(' · ')}</p>`:''}</li>`
+  return`<li><button data-act="start" data-c="${c}" data-s="${s}" data-i="${i}"><span class="num ${done?'on':''}">${done?'✓':i+1}</span><span>${esc(x.n)}${x.choose&&usual(x)?`<small>${esc(exercises(x,true).find(e=>e.id===drafts[c+s]?.data[x.id]?.v)?.n||usual(x).n)}</small>`:''}</span><span class="dose">${esc(x.d||(x.items?list.length+' drills':''))}</span></button>${full&&list.length&&!x.choose?`<p class="sub">${list.map(e=>esc(e.n+(e.d?' '+e.d:''))).join(' · ')}</p>`:''}</li>`
 }).join('')}</ol>`
 const tick=on=>`<span class="tick ${on?'on':''}" aria-hidden="true">${on?'✓':''}</span>`
 const resumeLabel=(c,s,label)=>drafts[c+s]?'Resume':label
@@ -30,8 +30,8 @@ cards(){
   return`<div class="wrap body"><section><h2>All cards</h2><div class="cards">${Object.entries(CARDS).map(([c,o])=>{const l=lastOf(c),s=nextSide(c);return`<button data-act="card" data-c="${c}"><b>${o.name}</b><span>${s?`Next: ${s}, ${o.sides[s].focus.toLowerCase()}`:o.about}</span><span class="soft">${l?'Last done '+fmtDay(l.ts):'Not done yet'}</span></button>`}).join('')}</div></section><button class="alt" data-act="settings">Settings and backup</button></div>`
 },
 progress(){
-  const L=log(),list=metrics().filter(m=>m.pts.length)
-  return`<div class="wrap body two"><section><h2>This week</h2>${weekBars()}</section><section><h2>Progress</h2>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
+  const L=log(),thisWeek=L.filter(s=>s.ts>=weekStart()),list=metrics().filter(m=>m.pts.length)
+  return`<div class="wrap body two"><section><h2>This week</h2><p class="soft" style="margin-bottom:12px">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'}</p>${weekBars()}</section><section><h2>Progress</h2>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
 }}
 const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c).length;return`<li><span>${CARDS[c].name.split(' ')[0]}</span><span class="pips">${Array.from({length:Math.max(goal(c),n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span><span>${n} of ${goal(c)}</span></li>`}).join('')}</ul>`
 let picked='',extra=false
@@ -56,85 +56,131 @@ const saveDraft=()=>write('gt-drafts',drafts)
 const steps=()=>movements(play.c,play.s)
 const D=()=>play.data[steps()[play.i].id]??={}
 function start(c,s,i){
-  play=drafts[c+s]??={c,s,i:0,start:Date.now(),cue:'',data:{},auto:!!CARDS[c].auto}
+  play=drafts[c+s]??={c,s,i:0,start:Date.now(),elapsed:0,since:null,cue:'',data:{},auto:!!CARDS[c].auto}
   if(i!==undefined)play.i=+i
+  play.since??=Date.now()
   play.i=Math.min(play.i,steps().length-1)
   saveDraft();tm=null
   closeDialog();$('#toast').hidden=true;$('#play').hidden=false;$('#app').inert=true
   navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})
   renderPlay()
 }
+// Working time: runs while the session is open, phone locked or not. Close and Pause stop it.
+const elapsed=()=>play.elapsed+(play.since?Date.now()-play.since:0)
+function pause(){play.elapsed=elapsed();play.since=null;saveDraft()}
+const paintClock=()=>play&&document.querySelectorAll('.clock').forEach(e=>e.textContent=clockText(Math.floor(elapsed()/1000)))
+const clockText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+setInterval(paintClock,1000)
 function leave(){
+  if(drafts[play.c+play.s])pause()
   play=null;tm=null;wake?.release();wake=null
   $('#play').hidden=true;$('#app').inert=false;render()
 }
-const hasWork=d=>d&&(d.done||d.num||Object.keys(d.items||{}).length||d.sets?.some(Boolean)||d.pick?.length||Object.keys(d.counts||{}).length)
+const hasWork=d=>d&&(d.done||d.num||Object.keys(d.items||{}).length||d.sets?.some(q=>q===true||q?.done)||d.pick?.length||Object.keys(d.counts||{}).length)
 // First drill not finished yet, looking forward from the current one and wrapping around. -1 if none.
 function nextStep(){
   const n=steps().length,ahead=Array.from({length:n-1},(_,k)=>(play.i+1+k)%n)
   return ahead.find(i=>!play.data[steps()[i].id]?.done)??-1
 }
+function renderList(){
+  $('#play header').innerHTML=`<div><b>${title(play.c,play.s)}</b><button data-act="leave">Close</button></div>`
+  $('#play footer').innerHTML=`<div><button class="alt" data-act="pause">${play.since?'Pause':'Resume'}</button><button class="go" data-act="finish">Done</button></div>`
+  $('#step').innerHTML=`<div><p class="total ${play.since?'':'paused'}"><span class="clock"></span></p>${steps().map(x=>{
+    const list=exercises(x),row=(n,d)=>`<li><span>${esc(n)}</span><span class="dose">${esc(d||'')}</span></li>`
+    return`${list.length?`<h3>${esc(x.n)}</h3>`:''}<ul class="read">${list.length?list.map(e=>row(e.n,e.d)).join(''):row(x.n,x.d)}</ul>${noteText(x)}`
+  }).join('')}${steps().flatMap(x=>(x.counts||[]).map(q=>counter(x,q))).join('')}</div>`
+  paintClock()
+}
 function renderPlay(){
+  if(CARDS[play.c].list){renderList();$('#step').scrollTop=0;return}
   const st=steps(),x=st[play.i],o=CARDS[play.c]
-  $('#play header').innerHTML=`<div><b>${title(play.c,play.s)}<small>Step ${play.i+1} of ${st.length}</small></b><button data-act="leave">Close</button><button data-act="finish">Done</button></div><div class="seg">${st.map((q,i)=>`<button data-act="jump" data-i="${i}" class="${i===play.i?'now':hasWork(play.data[q.id])?'on':''}" aria-label="Go to step ${i+1}, ${esc(q.n)}"><i></i></button>`).join('')}</div>`
+  $('#play header').innerHTML=`<div><b>${title(play.c,play.s)}<small>Step ${play.i+1} of ${st.length} · <span class="clock"></span></small></b><button data-act="leave">Close</button><button data-act="finish">Done</button></div><div class="seg">${st.map((q,i)=>`<button data-act="jump" data-i="${i}" class="${i===play.i?'now':hasWork(play.data[q.id])?'on':''}" aria-label="Go to step ${i+1}, ${esc(q.n)}"><i></i></button>`).join('')}</div>`
   $('#play footer').innerHTML=`<div><button class="alt" data-act="jump" data-i="${play.i-1}" ${play.i?'':'disabled style="opacity:.35"'}>Back</button>${nextStep()>=0?`<button class="go" data-act="next">Next</button>`:'<button class="go" data-act="finish">Done</button>'}</div>`
   renderStep();$('#step').scrollTop=0
+  paintClock()
 }
 function initTimer(x){
   if(tm?.id===x.id)return
   tm=x.t?{id:x.id,rounds:x.r||[''],len:x.t,i:0,phase:'work',left:x.t,run:false}:null
 }
 function renderStep(){
-  const x=steps()[play.i],d=D(),o=CARDS[play.c],note=db['n-'+x.id]?.v
+  const x=steps()[play.i],d=D(),o=CARDS[play.c]
   initTimer(x)
   let h=`<div><h2>${esc(x.n)}</h2><p><span class="dose">${esc(x.d||'')}</span></p>${x.note?`<p class="soft">${esc(x.note)}</p>`:''}</div>`
   if(o.cue)h=`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(log().filter(s=>s.c===play.c&&s.cue).at(-1)?.cue?'Last time: '+log().filter(s=>s.c===play.c&&s.cue).at(-1).cue:'One thing to think about')}"></label>`+h
-  if(note)h+=`<p class="tip">${esc(note).replace(/https:\/\/[^\s&]+(?:&#38;[^\s&]+)*/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u.slice(8,48)}</a>`)}</p>`
-  if(tm)h+=timerBox()
+  h+=noteText(x)
+  if(tm&&!tm.rest)h+=timerBox()
   if(x.lift)h+=liftBox(x,d)
   if(x.sets)h+=`<div class="boxes">${Array.from({length:x.sets},(_,i)=>`<button data-act="box" data-i="${i}" aria-pressed="${!!d.sets?.[i]}" aria-label="Set ${i+1}">${i+1}</button>`).join('')}</div>`
   const list=exercises(x)
   if(x.items)h+=`<div>${list.map(e=>checkRow('item',e,!!d.items?.[e.id],e.d)).join('')}</div>`
   if(x.pick)h+=`<div>${list.map(e=>checkRow('pick',e,!!d.pick?.includes(e.id),'10 swings')).join('')}</div>`
   if(x.items||x.pick)h+='<button class="alt" data-act="addexercise">Add a drill</button>'
-  if(x.counts)h+=x.counts.map(([k,l,max])=>{const b=countBest(x.id,k);return`<div class="count"><div><b>${l}</b><p class="soft">${b?`Last ${b.last}, best ${b.best}`:'First one sets the mark'}</p></div><div class="stepper"><button data-act="count" data-k="${k}" data-d="-1" data-m="${max}" aria-label="One fewer">−</button><output>${d.counts?.[k]??'–'}</output><button data-act="count" data-k="${k}" data-d="1" data-m="${max}" aria-label="One more">+</button></div></div>`}).join('')
+  if(x.counts)h+=x.counts.map(q=>counter(x,q)).join('')
   if(x.num){const e=entries(x.id).map(e=>e.num).filter(Number.isFinite);h+=`<label class="cue" for="num">${x.num}<input id="num" inputmode="decimal" value="${d.num??''}" placeholder="0.00" style="font-size:34px;max-width:200px"></label><p class="soft">${e.length?`Best ${Math.min(...e)} s, last ${e.at(-1)} s`:'No time logged yet'}</p>`}
   if(o.foot)h+=`<p class="soft">${o.foot}</p>`
-  h+=`<button class="alt" data-act="note">${note?'Edit drill note':'Add a drill note or video link'}</button>`
+  h+=`<button class="alt" data-act="note">${db['n-'+x.id]?'Edit drill note':'Add a drill note or video link'}</button>`
+  if(tm?.rest)h+=restBar()
   $('#step').innerHTML=`<div>${h}</div>`
   paintTimer()
 }
+function counter(x,[k,label,max]){
+  const b=countBest(x.id,k),attrs=`data-act="count" data-id="${x.id}" data-k="${k}" data-m="${max}"`
+  return`<div class="count"><div><b>${label}</b><p class="soft">${b?`Last ${b.last}, best ${b.best}`:'Optional. First one sets the mark'}</p></div><div class="stepper"><button ${attrs} data-d="-1" aria-label="One fewer">−</button><output>${play.data[x.id]?.counts?.[k]??'–'}</output><button ${attrs} data-d="1" aria-label="One more">+</button></div></div>`
+}
 const checkRow=(act,e,on,dose)=>`<div class="checkrow"><button class="check" data-act="${act}" data-id="${e.id}" aria-pressed="${on}">${tick(on)}<span class="n">${esc(e.n)}</span>${dose?`<span class="dose">${esc(dose)}</span>`:''}</button>${video(e)}</div>`
 const video=e=>e?.url?`<a class="video" href="${esc(e.url)}" target="_blank" rel="noopener">Video</a>`:''
-function liftBox(x,d){
-  const L=x.lift,list=exercises(x),before=entries(x.id).at(-1)?.v
-  d.v??=(list.find(e=>e.id===before)||list[0])?.id||''
-  const chosen=exercises(x,true).find(e=>e.id===d.v),last=lastLift(x.id,d.v)
-  d.w??=last?.w??null
-  d.sets??=[]
-  const reps=L.lo?[L.lo-1,...Array.from({length:L.hi-L.lo+1},(_,i)=>L.lo+i)]:[1]
-  const advice=last&&(topRange(x,last)?'Top of the range on every set. Add weight.':L.lo?`Get every set to ${L.hi} before adding weight.`:'')
-  return`<div class="cue"><label for="ex">Exercise</label><div class="choose"><select id="ex">${chosen?'':'<option value="">Choose one</option>'}${(chosen?.hidden?[chosen,...list]:list).map(e=>`<option value="${e.id}" ${e.id===d.v?'selected':''}>${esc(e.n)}</option>`).join('')}<option value="+">Add new exercise…</option></select>${video(chosen)}</div></div>
-  <div class="tip">${last?`<b>Last time: ${setsText(last.sets,L)}</b>${advice?'<br>'+advice:''}`:'First time logging this one.'}</div>
-  <div class="count"><label for="wt"><b>Weight, lb</b><span class="soft"><br>Blank for bodyweight</span></label><div class="stepper"><button data-act="wt" data-d="-5" aria-label="5 pounds less">−</button><input id="wt" inputmode="decimal" value="${d.w??''}"><button data-act="wt" data-d="5" aria-label="5 pounds more">+</button></div></div>
-  <div><p class="soft">${L.lo?'Tap the reps you got.':'Tap when done.'}</p>${Array.from({length:L.sets},(_,i)=>`<div class="set"><b>Set ${i+1}</b><div class="chips">${reps.map(q=>`<button data-act="rep" data-i="${i}" data-r="${q}" aria-pressed="${d.sets[i]?.r===q}">${!L.lo?'Done':q<L.lo?'Under '+L.lo:q}</button>`).join('')}</div></div>`).join('')}</div>`
+const usual=x=>{const list=exercises(x),before=entries(x.id).at(-1)?.v;return list.find(e=>e.id===before)||list[0]}
+// Start from last time's sets. Once every set reached the top of the range, go up 5 lb and back to the bottom.
+const STEP_UP=5
+function planSets(x,last){
+  const L=x.lift,up=last&&topRange(x,last),had=last?.sets.filter(Boolean)||[]
+  return Array.from({length:L.sets},(_,i)=>{
+    const q=had[i]||had.at(-1)
+    return{w:q?.w?q.w+(up?STEP_UP:0):null,r:!L.lo?1:q?(up?L.lo:q.r):L.lo}
+  })
 }
+function liftBox(x,d){
+  const L=x.lift,list=exercises(x)
+  d.v??=usual(x)?.id||''
+  const chosen=exercises(x,true).find(e=>e.id===d.v),last=lastLift(x.id,d.v),had=last?.sets.filter(Boolean)||[]
+  d.sets??=planSets(x,last)
+  const up=last&&topRange(x,last)&&had.some(q=>q.w)
+  return`<div class="cue"><label for="ex">Exercise</label><div class="choose"><select id="ex">${chosen?'':'<option value="">Choose one</option>'}${(chosen?.hidden?[chosen,...list]:list).map(e=>`<option value="${e.id}" ${e.id===d.v?'selected':''}>${esc(e.n)}</option>`).join('')}<option value="+">Add new exercise…</option></select>${video(chosen)}</div></div>
+  ${up?`<p class="tip">You hit the top of the range on every set last time, so this is up ${STEP_UP} lb. Change it if that’s not the right jump.</p>`:''}
+  <div class="sets ${L.lo?'':'noreps'}"><div class="setrow head"><span>Set</span><span>Last time</span><span>lb</span>${L.lo?'<span>Reps</span>':''}<span></span></div>
+  ${d.sets.map((q,i)=>`<div class="setrow ${q.done?'done':''}"><b>${i+1}</b><span class="soft">${had[i]?setsText([had[i]],L):'–'}</span>
+    <input data-set="${i}" data-f="w" id="w${i}" inputmode="decimal" placeholder="BW" value="${q.w??''}" aria-label="Set ${i+1} weight, blank for bodyweight">
+    ${L.lo?`<input data-set="${i}" data-f="r" id="r${i}" inputmode="numeric" value="${q.r??''}" aria-label="Set ${i+1} reps">`:''}
+    <button data-act="log" data-i="${i}" aria-pressed="${!!q.done}" aria-label="Set ${i+1} done">✓</button></div>`).join('')}
+  <div class="setbtns"><button data-act="addset">Add set</button>${d.sets.length>1?'<button data-act="dropset">Remove set</button>':''}<button data-act="logall">Check all</button></div></div>`
+}
+const restBar=()=>`<div class="timer rest" id="timer"><p class="lab"></p><output aria-live="off"></output><button data-act="tstop">Skip</button><div class="fillbar"></div></div>`
 function chooseExercise(v){
   const x=steps()[play.i],p=play,old=D()
   p.data[x.id]={v};redraw()
-  if(old.sets?.some(Boolean))toast('Exercise changed, so the sets were cleared.',()=>{p.data[x.id]=old;if(play)redraw()})
+  if(old.sets?.some(q=>q.done))toast('Exercise changed, so the checked sets were cleared.',()=>{p.data[x.id]=old;if(play)redraw()})
+}
+function editSet(input){
+  const sets=D().sets,i=+input.dataset.set,f=input.dataset.f,n=parseFloat(input.value.replace(',','.')),old=sets[i][f]
+  const v=n>0&&n<2000?(f==='r'?Math.round(n):n):null
+  // Carry a new weight down to the sets still to come that had the same one.
+  const same=f==='w'?sets.map((_,j)=>j).filter(j=>j>i&&!sets[j].done&&sets[j].w===old):[]
+  sets[i][f]=v
+  for(const j of same){sets[j].w=v;$('#w'+j).value=v??''}
+  saveDraft()
 }
 
 // ---------- Timer ----------
-const timerBox=()=>`<div class="timer" id="timer"><p class="lab"></p><output aria-live="off"></output><div class="btns">${tm.rest?'<button data-act="tstop">Skip rest</button>':'<button data-act="tgo"></button><button data-act="treset">Reset</button>'}</div>${CARDS[play.c].auto?`<button data-act="auto" aria-pressed="${play.auto}">Hands-free: ${play.auto?'on, rolls to the next drill':'off'}</button>`:''}<div class="fillbar"></div></div>`
+const timerBox=()=>`<div class="timer" id="timer"><p class="lab"></p><output aria-live="off"></output><div class="btns"><button data-act="tgo"></button><button data-act="treset">Reset</button></div>${CARDS[play.c].auto?`<button data-act="auto" aria-pressed="${play.auto}">Hands-free: ${play.auto?'on, rolls to the next drill':'off'}</button>`:''}<div class="fillbar"></div></div>`
 function paintTimer(){
   const b=$('#timer')
   if(!b||!tm)return
   const s=Math.ceil(tm.left)
-  b.className='timer'+(tm.phase==='ready'?' ready':tm.run?' run':'')
+  b.className='timer'+(tm.rest?' rest':'')+(tm.phase==='ready'?' ready':tm.run?' run':'')
   b.querySelector('output').textContent=mmss(s)
   const name=tm.rounds[tm.i]
-  b.querySelector('.lab').textContent=tm.rest?'Rest 2–3 min':tm.phase==='done'?'Done':tm.phase==='ready'?'Get set'+(name?': '+name:''):name
+  b.querySelector('.lab').textContent=tm.rest?'Rest, 2–3 min':tm.phase==='done'?'Done':tm.phase==='ready'?'Get set'+(name?': '+name:''):name
   const g=b.querySelector('[data-act=tgo]')
   if(g)g.textContent=tm.phase==='done'?'Again':tm.run?'Pause':tm.left<tm.len?'Resume':'Start'
   b.querySelector('.fillbar').style.width=100*(1-tm.left/(tm.phase==='ready'?5:tm.len))+'%'
@@ -176,12 +222,23 @@ function cardDialog(c,s=nextSide(c)){
   <div class="stk"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${resumeLabel(c,s,'Go')}</button><button class="alt" data-act="mark" data-c="${c}" data-s="${s}">Done, back of the stack</button><button class="alt" data-act="close">Close</button></div>`)
 }
 const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
+let gotMinutes
+function askMinutes(name,done){
+  gotMinutes=done
+  dialog(`<h2>How long?</h2><p class="soft">${name}</p><div class="stk"><div class="chips">${[5,10,15,20,30,45,60,90].map(m=>`<button data-act="minutes" data-v="${m}">${m} min</button>`).join('')}</div><button class="alt" data-act="minutes">Skip</button></div>`)
+}
 const ACT={
   ...sharedActions(()=>{settings();render()}),
   settings,leave,
   card:b=>cardDialog(b.c,b.s),
   start:b=>start(b.c,b.s||'',b.i),
-  mark:b=>{const side=b.s||'',k=saveSession({c:b.c,s:side,data:drafts[b.c+side]?.data||{}});delete drafts[b.c+side];saveDraft();closeDialog();render();toast(title(b.c,b.s)+' logged.',()=>{put(k,null);render()})},
+  mark:b=>askMinutes(title(b.c,b.s),min=>{
+    const id=b.c+(b.s||''),k=saveSession({c:b.c,s:b.s||'',min,data:doneData(drafts[id]?.data||{})})
+    delete drafts[id];saveDraft();render()
+    toast(title(b.c,b.s)+' logged.',()=>{put(k,null);render()})
+  }),
+  minutes:b=>{closeDialog();gotMinutes(+b.v||undefined)},
+  pause:()=>{play.since?pause():play.since=Date.now();redraw()},
   choose:b=>{picked=b.c;render()},
   extra:()=>{extra=true;picked=deal()[0]||STACK[0];render()},
   more:()=>{shown+=40;render()},
@@ -198,36 +255,55 @@ const ACT={
     redraw()
   },
   addexercise:()=>exerciseDialog(steps()[play.i],null,()=>redraw()),
-  count:b=>{const c=D().counts??={};c[b.k]=Math.min(+b.m,Math.max(0,(c[b.k]??0)+ +b.d));redraw()},
-  wt:b=>{const d=D();d.w=Math.max(0,(d.w||0)+ +b.d)||null;redraw()},
-  rep:b=>{
-    const d=D(),x=steps()[play.i],r=+b.r,same=d.sets[b.i]?.r===r,fresh=!d.sets[b.i]
-    d.sets[b.i]=same?null:{w:d.w,r}
-    if(x.lift.rest&&fresh&&+b.i<x.lift.sets-1){tm={id:x.id,rest:1,rounds:[''],len:150,i:0};setPhase('work',150)}
+  count:b=>{const c=(play.data[b.id]??={}).counts??={};c[b.k]=Math.min(+b.m,Math.max(0,(c[b.k]??0)+ +b.d));redraw()},
+  log:b=>{
+    const x=steps()[play.i],sets=D().sets,q=sets[b.i]
+    if(!q.done&&!q.r)return toast('Enter the reps first.')
+    q.done=!q.done
+    if(x.lift.rest&&q.done&&sets.some(o=>!o.done)){tm={id:x.id,rest:1,rounds:[''],len:150,i:0};setPhase('work',150)}
     redraw()
   },
+  logall:()=>{
+    const sets=D().sets
+    if(sets.some(q=>!q.r))return toast('Enter the reps for every set first.')
+    sets.forEach(q=>q.done=true);redraw()
+  },
+  addset:()=>{const sets=D().sets,{w,r}=sets.at(-1);sets.push({w,r});redraw()},
+  dropset:()=>{D().sets.pop();redraw()},
   tgo:()=>{if(tm.phase==='done'){tm.i=0;setPhase('ready',5)}else if(tm.run)tm.run=false;else if(tm.left===tm.len&&tm.i===0&&tm.len<=60)setPhase('ready',5);else setPhase(tm.phase,tm.left);paintTimer()},
   treset:()=>{tm=null;renderStep()},
   tstop:()=>{tm=null;renderStep()},
   auto:()=>{play.auto=!play.auto;redraw()},
-  note:()=>{const x=steps()[play.i];dialog(`<h2>${esc(x.n)}</h2><div class="stk"><label class="cue" for="notetext">Coaching note or https:// video link<textarea id="notetext" rows="5" maxlength="2000">${esc(db['n-'+x.id]?.v||'')}</textarea></label><button class="go" data-act="savenote">Save note</button><button class="alt" data-act="close">Cancel</button></div>`)},
-  savenote:()=>{const v=$('#notetext').value.trim();put('n-'+steps()[play.i].id,v?{v}:null);closeDialog();renderStep()},
+  note:()=>noteDialog(steps()[play.i],redraw),
   finish:()=>{
-    const p=play,data={},wins=[]
-    for(const x of steps()){
-      const d=p.data[x.id]
-      if(!hasWork(d))continue
-      data[x.id]=d
-      if(x.num){const e=entries(x.id).map(e=>e.num).filter(Number.isFinite);if(d.num&&(!e.length||d.num<Math.min(...e)))wins.push(`${x.n} ${d.num} s`)}
-      for(const[k,l]of x.counts||[]){const b=countBest(x.id,k);if(d.counts?.[k]>0&&(!b||d.counts[k]>b.best))wins.push(`${l} ${d.counts[k]}`)}
-      if(x.lift?.hi&&topRange(x,d))wins.push(`${x.n}: add weight next time`)
-    }
-    const k=saveSession({c:p.c,s:p.s,min:Math.min(240,Math.max(1,Math.round((Date.now()-p.start)/60000))),cue:p.cue.trim(),data})
-    delete drafts[p.c+p.s];saveDraft();location.hash='today';leave();scrollTo(0,0)
-    toast(`${title(p.c,p.s)} done, back of the stack.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
+    const min=Math.round(elapsed()/60000)
+    // Under a minute means it wasn't timed. Over two hours, it was probably left open.
+    if(min<1||min>120)askMinutes(title(play.c,play.s),finish)
+    else finish(min)
   }
 }
-function redraw(){saveDraft();const t=$('#step').scrollTop;renderStep();$('#step').scrollTop=t}
+// Keep only what was done: checked sets, without the plan around them.
+function doneData(data){
+  const out={}
+  for(const[id,d]of Object.entries(data))if(hasWork(d))
+    out[id]=d.sets?.[0]&&typeof d.sets[0]==='object'?{...d,sets:d.sets.filter(q=>q.done).map(({w,r})=>({w,r}))}:d
+  return out
+}
+function finish(min){
+  pause()
+  const p=play,data=doneData(p.data),wins=[]
+  for(const x of steps()){
+    const d=data[x.id]
+    if(!d)continue
+    if(x.num){const e=entries(x.id).map(e=>e.num).filter(Number.isFinite);if(d.num&&(!e.length||d.num<Math.min(...e)))wins.push(`${x.n} ${d.num} s`)}
+    for(const[k,l]of x.counts||[]){const b=countBest(x.id,k);if(d.counts?.[k]>0&&(!b||d.counts[k]>b.best))wins.push(`${l} ${d.counts[k]}`)}
+    if(x.lift?.hi&&topRange(x,d))wins.push(`${x.n}: add weight next time`)
+  }
+  const k=saveSession({c:p.c,s:p.s,min,cue:p.cue.trim(),data})
+  delete drafts[p.c+p.s];saveDraft();location.hash='today';leave();scrollTo(0,0)
+  toast(`${title(p.c,p.s)} done, back of the stack.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
+}
+function redraw(){saveDraft();const t=$('#step').scrollTop;CARDS[play.c].list?renderList():renderStep();$('#step').scrollTop=t}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
   if(!b||b.disabled)return
@@ -237,9 +313,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const v=e.target.value
   if(e.target.id==='cue'){play.cue=v;saveDraft()}
-  if(e.target.id==='wt'){const n=parseFloat(v);D().w=n>0&&n<2000?n:null;saveDraft()}
+  if(e.target.dataset.set)editSet(e.target)
   if(e.target.id==='num'){const n=parseFloat(v.replace(',','.'));if(n>=4&&n<=20)D().num=n;else delete D().num;saveDraft()}
 })
+document.addEventListener('focusin',e=>{if(e.target.dataset.set)e.target.select()})
 document.addEventListener('change',e=>{
   if(e.target.id==='metric'){metric=e.target.value;write('gt-metric',metric);render()}
   if(e.target.id==='ex'){
