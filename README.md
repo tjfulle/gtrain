@@ -10,9 +10,15 @@ Open the site, then add it to the home screen (iPhone: Share, Add to Home Screen
 
 On iPhone the home screen app keeps its own storage, so add it before logging anything. Leave the ringer on to hear the timer beeps.
 
-## How it picks a card
+## Choosing
 
-Each card has a weekly goal. The app deals the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card comes up twice in a day. A and B sides alternate. The week starts Monday.
+Tap any card at the top to do that one instead of the suggestion. Tap any drill on a card to start there. Next goes to the first drill you haven't finished, so nothing is lost by going out of order.
+
+Weekly counts follow what was actually done, so the next suggestion adjusts.
+
+## How it suggests a card
+
+Each card has a weekly goal. The app suggests the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. A and B sides alternate. The week starts Monday.
 
 After two cards it says "Done for today".
 
