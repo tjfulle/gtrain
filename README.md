@@ -22,15 +22,29 @@ Each card has a weekly goal. The app suggests the card whose next session is due
 
 After two cards it says "Done for today".
 
-## Change the cards
+## Change the workouts
 
-Edit `cards.js`. It holds the drills, doses, weekly goals and `CARDS_PER_DAY`. Drill history is filed under the drill's name, or its `id` if it has one, so renaming a drill without an `id` starts a new history.
+Edit `cards.js`, on GitHub or locally, and push. It holds the drills, doses, weekly goals and `CARDS_PER_DAY`. The new version shows up the second time the app is opened.
 
-An update shows up the second time the app is opened.
+History is filed under each drill's `id`, which defaults to its name. To rename a drill and keep its history, add the old name's id:
+
+    {n:'Back squat', id:'squat', ...}
+
+Removing a drill or card keeps its past entries in the log.
 
 ## Data
 
-The log stays in the phone's browser storage. Nothing is sent anywhere. Copy a backup from Cards, Settings and backup.
+The log lives in the phone's browser storage, so the app works with no signal.
+
+For a long-term record, it can also save to a private GitHub repo as `log.json`, one line per entry, with a commit for each update. To turn it on:
+
+1. Create a private repo.
+2. Create a fine-grained token: only that repo, Contents read and write.
+3. In the app: Cards, Settings and backup, Long-term record. Paste the token.
+
+The token is stored on that phone. Never put it, or the log, in this repo, which is public.
+
+Any phone set up with a token sees the same log.
 
 ## Run it locally
 

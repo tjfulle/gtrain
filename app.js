@@ -1,4 +1,5 @@
 import{CARDS,CARDS_PER_DAY,STACK}from'./cards.js'
+import{syncLog}from'./sync.js'
 
 // ---------- Helpers ----------
 const $=q=>document.querySelector(q)
@@ -6,7 +7,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';')
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
 const mmss=s=>s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s)
 const fmtDay=ts=>new Date(ts).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
-const title=(c,s)=>CARDS[c].name+(s?' '+s:'')
+// A logged card may since have been removed from the deck.
+const title=(c,s)=>(CARDS[c]?.name||esc(c))+(s?' '+esc(s):'')
 const doses=st=>st.d||(st.items?st.items.length+' drills':'')
 
 // ---------- Storage: one key-value map in localStorage ----------
@@ -14,7 +16,37 @@ const doses=st=>st.d||(st.items?st.items.length+' drills':'')
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('Couldn’t save. Storage is full or blocked.')}}
 const kv=read('td-kv',{})
-function put(k,v){v===null?delete kv[k]:kv[k]=v;write('td-kv',kv)}
+function put(k,v){
+  v===null?delete kv[k]:kv[k]=v
+  sync.dirty[k]=(sync.dirty[k]||0)+1
+  write('td-kv',kv);write('td-sync',sync)
+  clearTimeout(syncTimer);syncTimer=setTimeout(runSync,3000)
+}
+
+// ---------- Optional sync to a private GitHub repo ----------
+// sync: repo, token, sha of the last file seen, at, error, dirty {key: change count}
+const sync=read('td-sync',{dirty:Object.fromEntries(Object.keys(kv).map(k=>[k,1]))})
+let syncTimer,syncing=false
+async function runSync(){
+  if(!sync.token||syncing)return
+  syncing=true
+  const sent={...sync.dirty}
+  try{
+    const{kv:merged,sha}=await syncLog(sync,{...kv},sent,sync.sha)
+    for(const k in sent)if(sync.dirty[k]===sent[k])delete sync.dirty[k]
+    for(const k of new Set([...Object.keys(kv),...Object.keys(merged)]))
+      if(!sync.dirty[k])k in merged?kv[k]=merged[k]:delete kv[k]
+    Object.assign(sync,{sha,at:Date.now(),error:''})
+    write('td-kv',kv)
+  }catch(e){
+    sync.error=e.status===401?'GitHub rejected the token. It may have expired.'
+      :e.status===403||e.status===404?'The token can’t write to that repo. Check the repo name and the Contents permission.'
+      :'Couldn’t reach GitHub. It will try again.'
+  }
+  syncing=false
+  write('td-sync',sync)
+  if(!play&&!$('#dlg').open)render()
+}
 
 // ---------- Deck rules, all derived from the log ----------
 const log=()=>Object.entries(kv).filter(([k])=>k.startsWith('s-')).map(([k,v])=>({k,...v})).sort((a,b)=>a.ts-b.ts)
@@ -91,12 +123,12 @@ function metrics(){
 function drawChart(){
   const svg=$('#chart'),m=svg&&metrics().find(m=>m.id===metric)
   if(!m)return
-  const W=svg.clientWidth,H=220,p=m.pts.slice(-30),v=p.map(x=>x.v)
+  const W=svg.clientWidth,H=220,p=m.pts,v=p.map(x=>x.v)
   let lo=Math.min(...v),hi=Math.max(...v)
   const pad=(hi-lo)*.15||Math.max(1,hi*.05);lo-=pad;hi+=pad
   const x=i=>p.length<2?W/2:24+i*(W-48)/(p.length-1),y=n=>30+(hi-n)/(hi-lo)*(H-68)
   const best=v.indexOf((m.low?Math.min:Math.max)(...v))
-  svg.innerHTML=`<path d="M0 ${H-30}H${W}" stroke="var(--line)"/><path d="${p.map((q,i)=>(i?'L':'M')+x(i)+' '+y(q.v)).join('')}" fill="none" stroke="var(--soft)" stroke-width="2.5"/>${p.map((q,i)=>`<circle cx="${x(i)}" cy="${y(q.v)}" r="${i===best?8:5}" fill="${i===best?'var(--red)':'var(--ink)'}"/>`).join('')}<text x="${x(best)}" y="${y(v[best])-14}" text-anchor="middle" fill="var(--redtext)" font-size="17" font-weight="700">${v[best]}</text><g fill="var(--soft)" font-size="15"><text x="0" y="${H-8}">${fmtDay(p[0].ts)}</text>${p.length>1?`<text x="${W}" y="${H-8}" text-anchor="end">${fmtDay(p.at(-1).ts)}</text>`:''}</g>`
+  svg.innerHTML=`<path d="M0 ${H-30}H${W}" stroke="var(--line)"/><path d="${p.map((q,i)=>(i?'L':'M')+x(i)+' '+y(q.v)).join('')}" fill="none" stroke="var(--soft)" stroke-width="2.5"/>${p.map((q,i)=>p.length>40&&i!==best&&i!==p.length-1?'':`<circle cx="${x(i)}" cy="${y(q.v)}" r="${i===best?8:5}" fill="${i===best?'var(--red)':'var(--ink)'}"/>`).join('')}<text x="${x(best)}" y="${y(v[best])-14}" text-anchor="middle" fill="var(--redtext)" font-size="17" font-weight="700">${v[best]}</text><g fill="var(--soft)" font-size="15"><text x="0" y="${H-8}">${fmtDay(p[0].ts)}</text>${p.length>1?`<text x="${W}" y="${H-8}" text-anchor="end">${fmtDay(p.at(-1).ts)}</text>`:''}</g>`
 }
 const viewName=()=>VIEWS[location.hash.slice(1)]?location.hash.slice(1):'today'
 function render(){
@@ -109,13 +141,14 @@ function render(){
 // ---------- Session player ----------
 // Unfinished sessions are kept per card, for the same day only.
 let drafts=read('td-drafts',{}),play=null,tm=null,wake=null
-for(const k in drafts)if(dayKey(new Date(drafts[k].start))!==dayKey())delete drafts[k]
+for(const k in drafts)if(!CARDS[drafts[k].c]?.sides[drafts[k].s]||dayKey(new Date(drafts[k].start))!==dayKey())delete drafts[k]
 const saveDraft=()=>write('td-drafts',drafts)
 const steps=()=>CARDS[play.c].sides[play.s].steps
 const D=()=>play.data[steps()[play.i].id]??={}
 function start(c,s,i){
   play=drafts[c+s]??={c,s,i:0,start:Date.now(),cue:'',data:{},auto:!!CARDS[c].auto}
   if(i!==undefined)play.i=+i
+  play.i=Math.min(play.i,steps().length-1)
   saveDraft();tm=null
   $('#dlg').close();$('#toast').hidden=true;$('#play').hidden=false;$('#app').inert=true
   navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})
@@ -229,9 +262,14 @@ function cardDialog(c,s=nextSide(c)){
   dialog(`<h2>${title(c,s)}</h2><p class="soft">${e.focus||o.about}</p>${both?`<div class="chips" style="margin-top:12px">${['A','B'].map(v=>`<button data-act="card" data-c="${c}" data-s="${v}" aria-pressed="${v===s}">Side ${v}${v===nextSide(c)?', next up':''}</button>`).join('')}</div>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft" style="margin-top:10px">${o.foot}</p>`:''}
   <div class="stk"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${resumeLabel(c,s,'Go')}</button><button class="alt" data-act="mark" data-c="${c}" data-s="${s}">Done, back of the stack</button><button class="alt" data-act="close">Close</button></div>`)
 }
+function syncSettings(){
+  if(!sync.token)return`<p class="soft">Off. The log is on this phone only.</p><label class="cue" for="repo">Private repo<input id="repo" class="field" autocapitalize="off" autocorrect="off" placeholder="owner/repo" value="${esc(sync.repo||'tjfulle/gtrain-log')}"></label><label class="cue" for="token">Access token<input id="token" class="field" type="password" autocomplete="off"></label><button class="alt" data-act="connect">Turn on</button>`
+  const waiting=Object.keys(sync.dirty).length
+  return`<p class="soft">${sync.error?`<b>${sync.error}</b> `:''}${sync.at?`Last saved to ${esc(sync.repo)} ${new Date(sync.at).toLocaleString()}.`:''}${waiting?` ${waiting} waiting to upload.`:''}</p><button class="alt" data-act="disconnect">Turn off on this phone</button>`
+}
 function settings(){
   dialog(`<h2>Settings</h2><div class="stk"><b>Season</b><div class="chips"><button data-act="season" data-v="off" aria-pressed="${season()==='off'}">Off-season</button><button data-act="season" data-v="in" aria-pressed="${season()==='in'}">In-season</button></div><p class="soft">Off-season: speed and strength twice a week. In-season: once.</p>
-  <b>Saved data</b><p class="soft">Saved on this phone only. Copy a backup now and then.</p><button class="alt" data-act="backup">Copy backup</button><label class="cue" for="restore">Restore: paste a backup<textarea id="restore" rows="3"></textarea></label><button class="alt" data-act="restore">Restore backup</button><button class="alt" data-act="close">Close</button></div>`)
+  <b>Long-term record</b>${syncSettings()}<b>Backup</b><p class="soft">A copy of everything, as text.</p><button class="alt" data-act="backup">Copy backup</button><label class="cue" for="restore">Restore: paste a backup<textarea id="restore" rows="3"></textarea></label><button class="alt" data-act="restore">Restore backup</button><button class="alt" data-act="close">Close</button></div>`)
 }
 const ACT={
   settings,leave,
@@ -244,10 +282,19 @@ const ACT={
   more:()=>{shown+=40;render()},
   del:b=>{const v=kv[b.k];put(b.k,null);render();toast('Deleted.',()=>put(b.k,v))},
   season:b=>{put('season',{v:b.v});settings();render()},
+  connect:async()=>{
+    const repo=$('#repo').value.trim(),token=$('#token').value.trim()
+    if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){toast('Enter the repo as owner/repo, and paste the token.');return}
+    Object.assign(sync,{repo,token,sha:'',error:'',dirty:Object.fromEntries(Object.keys(kv).map(k=>[k,1]))})
+    await runSync()
+    if(sync.error){toast(sync.error);sync.token='';write('td-sync',sync)}
+    settings()
+  },
+  disconnect:()=>{Object.assign(sync,{token:'',at:0,error:''});write('td-sync',sync);settings()},
   backup:async()=>{const s=JSON.stringify(kv);try{await navigator.clipboard.writeText(s);toast('Backup copied. Paste it into Notes or a message.')}catch{const r=$('#restore');r.value=s;r.select();toast('Select and copy the text in the box.')}},
   restore:()=>{
     try{
-      const o=JSON.parse($('#restore').value),ks=Object.keys(o).filter(k=>/^(s-[a-z0-9]+|n-[a-z0-9-]+|season)$/.test(k)&&o[k]&&typeof o[k]==='object'&&(k[1]!=='-'||k[0]!=='s'||(CARDS[o[k].c]?.sides[o[k].s]&&Number.isFinite(o[k].ts))))
+      const o=JSON.parse($('#restore').value),ks=Object.keys(o).filter(k=>/^(s-[a-z0-9]+|n-[a-z0-9-]+|season)$/.test(k)&&o[k]&&typeof o[k]==='object'&&(k[1]!=='-'||k[0]!=='s'||(typeof o[k].c==='string'&&Number.isFinite(o[k].ts))))
       if(!ks.length)throw 0
       ks.forEach(k=>put(k,o[k]));$('#dlg').close();render();toast(ks.length+' entries restored.')
     }catch{toast('That isn’t a backup from this app. Paste the whole text.')}
@@ -307,11 +354,13 @@ document.addEventListener('input',e=>{
   if(e.target.id==='num'){const n=parseFloat(v.replace(',','.'));if(n>=4&&n<=20)D().num=n;else delete D().num;saveDraft()}
 })
 document.addEventListener('change',e=>{if(e.target.id==='metric'){metric=e.target.value;write('td-metric',metric);render()}})
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(play)navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{});else render()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;runSync();if(play)navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{});else render()})
 addEventListener('hashchange',()=>{if(!play){render();scrollTo(0,0)}})
 let rw=innerWidth
 addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;drawChart()}})
 
 render()
+runSync()
+addEventListener('online',runSync)
 navigator.serviceWorker?.register('sw.js')
 navigator.storage?.persist?.()

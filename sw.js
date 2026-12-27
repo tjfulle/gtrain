@@ -1,12 +1,12 @@
 // Serve from cache so the app opens with no signal, and refresh the cache in the background.
 // An update therefore shows up the second time the app is opened.
 const CACHE='training-deck'
-const FILES=['./','style.css','app.js','cards.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']
+const FILES=['./','style.css','app.js','cards.js','sync.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']
 
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))))
 
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET')return
+  if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return
   const fresh=fetch(e.request,{cache:'no-cache'}).then(async res=>{
     if(res.ok)await(await caches.open(CACHE)).put(e.request,res.clone())
     return res
