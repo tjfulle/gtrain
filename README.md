@@ -40,7 +40,7 @@ Code changes show up the second time the app is opened. Database changes show up
 
 ## How it suggests a card
 
-It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. A and B sides alternate. The week starts Monday.
+It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. It suggests the side, A or B, that wasn't done last. Either can be chosen on the card. The week starts Monday.
 
 ## Time
 

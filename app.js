@@ -14,7 +14,7 @@ const startLabel=(c,s)=>drafts[c+s]?'Resume workout':'Start workout'
 const VIEWS={
 today(){
   const done=todayLog(),dealt=done.filter(x=>STACK.includes(x.c)),did=c=>done.some(x=>x.c===c)
-  const c=picked||deal()[0],s=c&&nextSide(c)
+  const c=picked||deal()[0],s=c&&(pickedSide||startedSide(c)||nextSide(c))
   const finished=!c||dealt.length>=CARDS_PER_DAY&&!picked&&!extra
   const hour=new Date().getHours(),when=hour<12?'This morning':hour<17?'This afternoon':'This evening'
   const strip=!did('warmup')?['warmup','Warm up first']:done.some(x=>CARDS[x.c].recover)&&!did('recovery')?['recovery','Recovery, 5–8 min']:null
@@ -22,7 +22,7 @@ today(){
   ${strip?`<button class="strip" data-act="start" data-c="${strip[0]}" data-s="">${strip[1]}<span>${drafts[strip[0]]?'Resume':'Start'}</span></button>`:''}
   ${finished?`<article class="paper" style="margin-top:18px"><div class="head"><h2>Done for today</h2></div><p>${dealt.map(x=>title(x.c,x.s)).join(', ')}</p><button class="alt" data-act="extra">Pick another card</button></article>`
   :`<div class="pickcard" role="group" aria-label="Choose a card">${STACK.map(k=>`<button data-act="choose" data-c="${k}" aria-pressed="${k===c}">${CARDS[k].name.split(' ')[0]}${did(k)?' ✓':''}</button>`).join('')}</div>
-  <article class="paper"><div class="head"><p class="soft">${when}</p><h2>${title(c,s)}</h2><p class="soft">${CARDS[c].sides[s].focus||CARDS[c].about}</p></div>${stepRows(c,s)}
+  <article class="paper"><div class="head"><p class="soft">${when}</p><h2>${title(c,s)}</h2>${s?`<div class="sides" role="group" aria-label="Choose A or B">${Object.entries(CARDS[c].sides).map(([k,v])=>`<button data-act="side" data-c="${c}" data-s="${k}" aria-pressed="${k===s}"><b>${k}</b>${v.focus}</button>`).join('')}</div>`:`<p class="soft">${CARDS[c].about}</p>`}</div>${stepRows(c,s)}
   <div class="act"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button></div><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button></article>`}
   <p class="small">Arm pain? Stop and tell your coach.</p></div></div>`
 },
@@ -34,7 +34,8 @@ progress(){
   return`<div class="wrap body two"><section><h2>This week</h2><p class="soft" style="margin-bottom:12px">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'}</p>${weekBars()}</section><section><h2>Progress</h2>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
 }}
 const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c).length;return`<li><span>${CARDS[c].name.split(' ')[0]}</span><span class="pips">${Array.from({length:Math.max(goal(c),n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span><span>${n} of ${goal(c)}</span></li>`}).join('')}</ul>`
-let picked='',extra=false
+let picked='',pickedSide='',extra=false
+const startedSide=c=>['A','B'].find(s=>drafts[c+s])
 let metric=read('gt-metric',''),shown=20
 function drawChart(){
   const list=metrics().filter(m=>m.pts.length)
@@ -222,7 +223,7 @@ setInterval(()=>{
 },100)
 
 // ---------- Actions ----------
-function saveSession(o){picked='';extra=false;const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
+function saveSession(o){picked=pickedSide='';extra=false;const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
 function cardDialog(c,s=nextSide(c)){
   const o=CARDS[c],e=o.sides[s],both=!('' in o.sides)
   dialog(`<h2>${title(c,s)}</h2><p class="soft">${e.focus||o.about}</p>${both?`<div class="chips" style="margin-top:12px">${['A','B'].map(v=>`<button data-act="card" data-c="${c}" data-s="${v}" aria-pressed="${v===s}">Side ${v}${v===nextSide(c)?', next up':''}</button>`).join('')}</div>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft" style="margin-top:10px">${o.foot}</p>`:''}
@@ -246,8 +247,9 @@ const ACT={
   }),
   minutes:b=>{closeDialog();gotMinutes(+b.v||undefined)},
   pause:()=>{play.since?stopClock(play):play.since=Date.now();redraw()},
-  choose:b=>{picked=b.c;render()},
-  extra:()=>{extra=true;picked=deal()[0]||STACK[0];render()},
+  choose:b=>{picked=b.c;pickedSide='';render()},
+  side:b=>{picked=b.c;pickedSide=b.s;render()},
+  extra:()=>{extra=true;pickedSide='';picked=deal()[0]||STACK[0];render()},
   more:()=>{shown+=40;render()},
   del:b=>{const v=db[b.k];put(b.k,null);render();toast('Deleted.',()=>{put(b.k,v);render()})},
   jump:b=>{const i=+b.i;if(i<0||i>=steps().length)return;openStep(i)},
