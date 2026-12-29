@@ -25,7 +25,7 @@ Each browser is connected once. On iPhone a home screen app keeps its own storag
 | `m-` | a movement added or hidden |
 | `n-` | a coaching note |
 | `season` | off-season or in-season |
-| `arm` | when he last cleared an arm problem |
+| `a-` | how the arm feels, asked outside a workout |
 
 Each device works from its own copy and syncs when it has signal. Two devices can change different entries at the same time. If both change the same entry, the last to sync wins.
 
@@ -53,11 +53,11 @@ The week starts Monday.
 
 These are defaults, not medical advice. They live at the top of "Looking after the arm" in `db.js`. Versions marked `hard` involve game-speed throwing. One is suggested only when:
 
-- he threw at least 4 days in each of the last two weeks (weeks before the log began count, since he was already throwing 4-6 days),
+- he threw at least 4 days in each of the last two weeks (weeks before the first full logged week count, since he was already throwing 4-6 days),
 - there is a day since the last hard one, and fewer than 2 this week,
 - his arm wasn't tired or sore in the last three days.
 
-After throwing, catching or infield the app asks how the arm feels. Pain turns those cards off until he says it feels good.
+After throwing, catching or infield the app asks how the arm feels. It asks once more in the two days after a hard session, on the home screen or before the next throwing workout starts. Pain turns those cards off until he says it feels good.
 
 ## Warm-up sets
 

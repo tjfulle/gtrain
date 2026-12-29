@@ -1,4 +1,4 @@
-import{CARDS,MAIN,STACK,armFeel,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
+import{CARDS,MAIN,STACK,armCheckDue,armFeel,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,noteDialog,noteText,settingsPanel,sharedActions,toast}from'./ui.js'
 import{art,icon}from'./art.js'
 
@@ -52,6 +52,7 @@ today(){
   const done=todayLog(),did=c=>done.some(x=>x.c===c),feel=armFeel()
   return`<div class="page"><div class="bar"><p class="soft">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><button class="round" data-act="settings" aria-label="Settings">${icon('gear')}</button></div>
   ${feel==='pain'?`<section class="alert"><h2>Arm pain? No throwing.</h2><p>Stop and tell your dad or coach. Throwing, catching and infield are off until your arm feels good.</p><button data-act="armgood">It feels good now</button></section>`:''}
+  ${armCheckDue()?`<section class="check-in"><h2>How’s your arm today?</h2><p class="soft">You threw hard recently, and soreness can show up late.</p><div>${FEELS.map(([v,l])=>`<button data-act="morning" data-v="${v}">${l}</button>`).join('')}</div></section>`:''}
   ${hero()}
   <section><h2>Every day</h2><ul class="list">${cardRow('warmup',CARDS.warmup.about,did('warmup'))}${STACK.filter(c=>CARDS[c].daily).map(c=>cardRow(c,CARDS[c].arm&&feel==='pain'?'Off until your arm feels good':`${title(c,nextSide(c))}, ${count(c)}`,did(c))).join('')}${done.some(x=>CARDS[x.c]?.recover)?cardRow('recovery','5–8 min after throwing or catching',did('recovery')):''}</ul></section>
   <section><h2>This week</h2>${weekStrip()}${weekBars()}</section></div>`
@@ -268,11 +269,12 @@ function cardDialog(c,s=nextSide(c)){
   <div class="stk foot">${pain?`${hold?'':'<p class="tip">You logged arm pain. Stop throwing and tell your dad or coach.</p>'}<button class="go" data-act="armgood">My arm feels good now</button>`:`<button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button>`}<button class="alt" data-act="close">Close</button></div>`)
 }
 const chooser=()=>dialog(`<h2>Pick a workout</h2><div class="stk">${cardList()}<button class="alt" data-act="close">Close</button></div>`)
+const FEELS=[['good','Good'],['tired','Tired'],['sore','Sore'],['pain','Pain']]
 let gotFeel
 function askArm(c,done){
   if(!CARDS[c].arm)return done()
   gotFeel=done
-  dialog(`<h2>How does your arm feel?</h2><div class="stk">${[['good','Good'],['tired','Tired'],['sore','Sore'],['pain','Pain']].map(([v,l])=>`<button class="alt" data-act="feel" data-v="${v}">${l}</button>`).join('')}</div>`)
+  dialog(`<h2>How does your arm feel?</h2><div class="stk">${FEELS.map(([v,l])=>`<button class="alt" data-act="feel" data-v="${v}">${l}</button>`).join('')}</div>`)
 }
 const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
 let gotMinutes
@@ -284,14 +286,20 @@ const ACT={
   ...sharedActions(()=>{settings();render()}),
   settings,leave,
   card:b=>cardDialog(b.c,b.s),
-  start:b=>play?openStep(+b.i):start(b.c,b.s||'',CARDS[b.c].list?undefined:b.i),
+  start:b=>{
+    if(play)return openStep(+b.i)
+    const go=()=>start(b.c,b.s||'',CARDS[b.c].list?undefined:b.i)
+    if(!CARDS[b.c].arm||!armCheckDue()||drafts[b.c+b.s])return go()
+    askArm(b.c,v=>{saveArm(v);render();armFeel()?cardDialog(b.c):go()})
+  },
   mark:b=>askMinutes(title(b.c,b.s),min=>askArm(b.c,arm=>{
     const id=b.c+(b.s||''),k=saveSession({c:b.c,s:b.s||'',min,arm,data:doneData(drafts[id]?.data||{})})
     delete drafts[id];saveDraft();render()
     toast(title(b.c,b.s)+' logged.',()=>{put(k,null);render()})
   })),
   feel:b=>{closeDialog();gotFeel(b.v)},
-  armgood:()=>{put('arm',{v:'good',ts:Date.now()});closeDialog();render()},
+  armgood:()=>{saveArm('good');closeDialog();render()},
+  morning:b=>{saveArm(b.v);render()},
   chooser,
   minutes:b=>{closeDialog();gotMinutes(+b.v||undefined)},
   pause:()=>{play.since?stopClock(play):play.since=Date.now();redraw()},

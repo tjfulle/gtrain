@@ -46,6 +46,7 @@ dialog h2{font-size:24px}dialog .stk{display:grid;gap:12px;margin-top:16px}
 .art{width:132px;height:132px;fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.art .dim{stroke:#ffffff59;stroke-width:2.5}.art .solid{fill:#fff;stroke:none}.art .seam{stroke:var(--hero);stroke-width:1.8}.art .dash{stroke-dasharray:2 9}
 .body{width:132px;height:auto}.body .plain{fill:#ffffff24}
 .alert{background:var(--card);border:2px solid var(--bad);border-radius:20px;padding:16px 18px}.alert h2{color:var(--bad);margin-bottom:4px}.alert button{color:var(--accent);font-weight:600;padding-inline:0}
+.check-in{background:var(--card);border-radius:20px;padding:16px 18px}.check-in h2{margin-bottom:2px}.check-in div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.check-in button{background:var(--tint);font-weight:600;padding-inline:4px}
 .list{background:var(--card);border-radius:20px;overflow:hidden}.list li+li{border-top:1px solid var(--line)}
 .list button{display:flex;align-items:center;gap:14px;width:100%;padding:13px 16px;text-align:left;border-radius:0;font-weight:600;font-size:17px}
 .list button>span{flex:1}.list small{display:block;font-weight:400;color:var(--soft);font-size:14px;line-height:1.35}

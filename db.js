@@ -7,12 +7,13 @@ import{syncDb}from'./sync.js'
 // x-<slot>.<exercise id>  exercise added or edited {slot, id, n, url, hidden}
 // m-<card>.<side>.<id>    movement added or hidden {c, s, id, n, d, type, sets, lo, hi, t, hidden}
 // n-<movement id>         coaching note
-// season, and arm {v, ts} when he clears an arm problem
+// a-<time>                how the arm feels, asked outside a session {v, ts}
+// season
 export const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
 export const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
 export const db=read('gt-db',{})
 export const sync=read('gt-sync',null)||{repo:read('td-sync',{}).repo,token:read('td-sync',{}).token,dirty:{}}
-const VALID_KEY=/^([sxmn]-[\w.-]+|season|arm)$/
+const VALID_KEY=/^([sxmna]-[\w.-]+|season)$/
 
 let listener=()=>{},timer,running=false
 export const onSync=fn=>{listener=fn}
@@ -129,9 +130,17 @@ export const todayLog=()=>log().filter(s=>dayKey(new Date(s.ts))===dayKey())
 const daysSince=ts=>Math.round((new Date().setHours(0,0,0,0)-new Date(ts).setHours(0,0,0,0))/864e5)
 
 // ---------- Looking after the arm ----------
+export const armChecks=()=>withPrefix('a-')
+export const saveArm=v=>put('a-'+Date.now(),{v,ts:Date.now()})
+const armAnswers=()=>[...log().filter(s=>s.arm).map(s=>({v:s.arm,ts:s.ts})),...armChecks()].sort((a,b)=>a.ts-b.ts)
+// Soreness often shows up the next day, so ask once in the two days after a hard session.
+export function armCheckDue(){
+  const hard=log().filter(isHard).at(-1),days=hard&&daysSince(hard.ts)
+  return days>=1&&days<=2&&!armAnswers().some(a=>a.ts>hard.ts&&daysSince(a.ts)<days)
+}
 // How it felt last. Pain stands until he says it's good; tired or sore fades after three days.
 export function armFeel(){
-  const said=[...log().filter(s=>s.arm).map(s=>({v:s.arm,ts:s.ts})),...(db.arm?[db.arm]:[])].sort((a,b)=>a.ts-b.ts).at(-1)
+  const said=armAnswers().at(-1)
   if(!said||said.v==='good')return''
   return said.v==='pain'||daysSince(said.ts)<=3?said.v:''
 }
@@ -140,8 +149,8 @@ const isHard=s=>CARDS[s.c]?.sides[s.s]?.hard
 // Why a hard throwing day isn't suggested today, or '' if it is fine.
 export function holdHard(){
   const L=log(),feel=armFeel(),last=L.filter(isHard).at(-1)
-  // Weeks before the log began count as built: he was already throwing 4-6 days a week.
-  const began=L[0]?.ts??Date.now(),base=[2,1].filter(b=>weekStart(b-1)>began).map(b=>tally('throwing',inWeek(L,b)))
+  // Weeks before the first full logged week count as built: he was already throwing 4-6 days a week.
+  const began=L[0]?.ts??Date.now(),base=[2,1].filter(b=>weekStart(b)>=began).map(b=>tally('throwing',inWeek(L,b)))
   if(feel==='pain')return'You logged arm pain. Stop throwing and tell your dad or coach.'
   if(feel)return`Your arm was ${feel} last time. Keep it easy.`
   if(base.some(n=>n<BASE_DAYS))return`Build back up first: ${BASE_DAYS} throwing days a week for two weeks. Logged lately: ${base.join(', then ')}.`
