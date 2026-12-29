@@ -52,7 +52,7 @@ dialog h2{font-size:24px}dialog .stk{display:grid;gap:12px;margin-top:16px}
 .check-in{background:var(--card);border-radius:20px;padding:16px 18px}.check-in h2{margin-bottom:2px}.check-in div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.check-in button{background:var(--tint);font-weight:600;padding-inline:4px}
 .list{background:var(--card);border-radius:20px;overflow:hidden}.list li+li{border-top:1px solid var(--line)}
 .list button{display:flex;align-items:center;gap:14px;width:100%;padding:13px 16px;text-align:left;border-radius:0;font-weight:600;font-size:17px}
-.list button>span{flex:1}.list small{display:block;font-weight:400;color:var(--soft);font-size:14px;line-height:1.35}
+.list button>span:not(.num,.dose){flex:1}.list small{display:block;font-weight:400;color:var(--soft);font-size:14px;line-height:1.35}
 .list button>.icon:first-child{color:var(--accent)}.list button>.icon:last-child{width:18px;color:var(--soft)}
 .did{background:var(--accent);color:var(--on);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}.did .icon{width:16px;stroke-width:3}
 .list .rows{padding-inline:16px}.list .rows li:first-child{border:0}.list .rows button{padding-inline:0;font-weight:500;font-size:16px}
