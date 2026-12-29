@@ -1,5 +1,6 @@
 // A workout in progress: one page, one card per movement, one button at the bottom.
 import{CARDS,armCheckDue,armFeel,countBest,dayKey,db,easingIn,entries,exercises,goal,inWeek,lastLift,log,movements,put,read,saveArm,setsText,tally,title,topRange,working,write}from'./db.js'
+import{VIDEOS}from'./cards.js'
 import{$,closeDialog,dialog,esc,exerciseDialog,noteDialog,noteText,toast}from'./ui.js'
 import{icon}from'./art.js'
 
@@ -106,12 +107,12 @@ function card(n){
   let body=''
   if(x.lift)body=liftRows(x,d,n)
   else{
-    if(x.note)body+=`<p class="why">${esc(x.note)}</p>`
+    if(x.note||video(x))body+=`<p class="why">${esc(x.note||'')} ${video(x)}</p>`
     if(x.t)body+=timerBox(x,n)
     if(x.call)body+=`<div class="caller" id="call-${n}">${CALL_IDLE[x.call]}</div>`
     if(x.sets)body+=`<div class="boxes">${Array.from({length:x.sets},(_,i)=>`<button data-act="box" data-n="${n}" data-i="${i}" aria-pressed="${!!d.sets?.[i]}" aria-label="${i+1} of ${x.sets}">${i+1}</button>`).join('')}</div>`
-    if(x.items)body+=list.map(e=>checkRow('item',n,e,!!d.items?.[e.id],e.d)).join('')
-    if(x.pick)body+=list.map(e=>checkRow('pick',n,e,!!d.pick?.includes(e.id),'10 swings')).join('')
+    if(x.items)body+=list.map(e=>checkRow('item',n,e,!!d.items?.[e.id],e.d,x.n==='Ladder'?videoOrSearch(e,'agility ladder'):video(e))).join('')
+    if(x.pick)body+=list.map(e=>checkRow('pick',n,e,!!d.pick?.includes(e.id),'10 swings',video(e))).join('')
     if(x.counts)body+=x.counts.map(q=>counter(x,q)).join('')
     if(x.num)body+=numberBox(x,d,n)
   }
@@ -122,8 +123,11 @@ function menu(n){
   const{x,d}=move(n)
   dialog(`<h2>${esc(x.n)}</h2><div class="stk">${x.lift?`<p class="soft">Tap a set’s number to switch it between a warm-up (W) and a working set. Warm-ups don’t count toward adding weight.</p><button class="alt" data-act="swap" data-n="${n}">Swap the exercise</button><button class="alt" data-act="logall" data-n="${n}">Check off every set</button>${d.sets.length>1?`<button class="alt" data-act="dropset" data-n="${n}">Remove the last set</button>`:''}`:''}${x.items||x.pick?`<button class="alt" data-act="addexercise" data-n="${n}">Add a drill</button>`:''}<button class="alt" data-act="note" data-n="${n}">${db['n-'+x.id]?'Edit the note':'Add a note or video link'}</button><button class="quiet" data-act="close">Close</button></div>`)
 }
-const video=e=>e?.url?`<a class="video" href="${esc(e.url)}" target="_blank" rel="noopener">Video</a>`:''
-const checkRow=(act,n,e,on,dose)=>`<div class="checkrow"><button class="check" data-act="${act}" data-n="${n}" data-id="${e.id}" aria-pressed="${on}"><span class="tick ${on?'on':''}" aria-hidden="true">${on?'✓':''}</span><span class="n">${esc(e.n)}</span>${dose?`<span class="dose">${esc(dose)}</span>`:''}</button>${video(e)}</div>`
+const videoLink=(url,label)=>`<a class="video" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`
+const video=e=>e.url?videoLink(e.url,'Video'):VIDEOS[e.n]?videoLink('https://youtu.be/'+VIDEOS[e.n],'Video'):''
+// Lifts and ladder patterns without a picked video get a YouTube search instead.
+const videoOrSearch=(e,kind)=>video(e)||videoLink('https://www.youtube.com/results?search_query='+encodeURIComponent(`how to ${e.n} ${kind}`),'Find a video')
+const checkRow=(act,n,e,on,dose,link)=>`<div class="checkrow"><button class="check" data-act="${act}" data-n="${n}" data-id="${e.id}" aria-pressed="${on}"><span class="tick ${on?'on':''}" aria-hidden="true">${on?'✓':''}</span><span class="n">${esc(e.n)}</span>${dose?`<span class="dose">${esc(dose)}</span>`:''}</button>${link}</div>`
 function counter(x,[k,label,max]){
   const b=countBest(x.id,k),attrs=`data-act="count" data-id="${x.id}" data-k="${k}" data-m="${max}"`
   return`<div class="count"><div><b>${label}</b><p class="soft">${b?`Last ${b.last}, best ${b.best}`:'Optional. First one sets the mark'}</p></div><div class="stepper"><button ${attrs} data-d="-1" aria-label="One fewer">−</button><output>${play.data[x.id]?.counts?.[k]??'–'}</output><button ${attrs} data-d="1" aria-label="One more">+</button></div></div>`
@@ -158,7 +162,7 @@ function warmupSet(sets,lift){
 function liftRows(x,d,n){
   const L=x.lift,last=lastLift(x.id,d.v),up=last&&topRange(x,last)&&last.sets.some(q=>q.w),chosen=exercises(x,true).find(e=>e.id===d.v)
   let k=0
-  return`<p class="why">${x.note?esc(x.note)+' ':''}${last?`Last time ${setsText(working(last.sets),L)}.${up?` Every set hit the top, so this is up ${STEP_UP} lb.`:''}`:'First time logging this one.'} ${video(chosen)}</p>
+  return`<p class="why">${x.note?esc(x.note)+' ':''}${last?`Last time ${setsText(working(last.sets),L)}.${up?` Every set hit the top, so this is up ${STEP_UP} lb.`:''}`:'First time logging this one.'} ${videoOrSearch(chosen,'exercise')}</p>
   <div class="set head ${L.lo?'':'noreps'}"><span>Set</span><span>lb</span>${L.lo?'<span>Reps</span>':''}<span></span></div>
   ${d.sets.map((q,i)=>`<div class="set ${q.done?'done':''} ${q.warm?'warm':''} ${L.lo?'':'noreps'}"><button class="setno" data-act="warm" data-n="${n}" data-i="${i}" aria-pressed="${!!q.warm}" aria-label="${q.warm?'Warm-up set. Make it a working set':`Working set ${k+1}. Make it a warm-up`}">${q.warm?'W':++k}</button>
     <input id="w-${n}-${i}" data-n="${n}" data-set="${i}" data-f="w" inputmode="decimal" placeholder="BW" value="${q.w??''}" aria-label="Set ${i+1} weight, blank for bodyweight">

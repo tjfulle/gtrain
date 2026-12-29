@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--bg:light-dark(#f4f3f1,#1a1614);--card:light-dark(#fff,#2b2421);--raise:light-dark(#ebe6e1,#3d3430);--ink:light-dark(#231c18,#f6f1ec);--soft:light-dark(#6b625c,#bcafa6);--line:light-dark(#e2ddd7,#453b36);--fill:light-dark(#ebe6e1,#3d3430);--accent:light-dark(#9a4527,#f2a07b);--on:light-dark(#fff,#2f1408);--tint:light-dark(#f7e9e2,#46301f);--bad:light-dark(#b3261e,#ff9a90)}
+:root{color-scheme:dark;--bg:light-dark(#f2f3f5,#0c0e11);--card:light-dark(#fff,#181b20);--raise:light-dark(#e6e8ec,#272c33);--ink:light-dark(#12151a,#f3f5f7);--soft:light-dark(#59616c,#a0a9b5);--line:light-dark(#dadee3,#30363e);--fill:light-dark(#e6e8ec,#272c33);--accent:light-dark(#12151a,#c6f135);--on:light-dark(#c6f135,#131a00);--tint:light-dark(#e3eeb8,#252e12);--bad:light-dark(#b3261e,#ff9a90)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=auto]{color-scheme:light dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
