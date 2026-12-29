@@ -1,4 +1,4 @@
-import{CARDS,MAIN,STACK}from'./cards.js'
+import{CARDS,MAIN,STACK,WEEK}from'./cards.js'
 import{syncDb}from'./sync.js'
 
 // ---------- Storage: one key-value map, kept on the device and synced to GitHub ----------
@@ -90,7 +90,7 @@ const TYPES={
 const fill=(x,c,s)=>{const id=x.id||slug(x.n);return{...x,id,slot:[c,s,id].filter(Boolean).join('.')}}
 export function movements(c,s,all=false){
   const saved=withPrefix('m-').filter(m=>m.c===c&&m.s===s)
-  const own=CARDS[c].sides[s].steps.map(x=>fill(x,c,s)).map(x=>({...x,hidden:saved.find(m=>m.id===x.id)?.hidden}))
+  const own=CARDS[c].sides[s].steps.map(x=>fill(x,c,s)).map(x=>({...x,hidden:saved.find(m=>m.id===x.id)?.hidden??x.hidden}))
   const added=saved.filter(m=>TYPES[m.type]).map(m=>({...fill({id:m.id,n:m.n,d:m.d,...TYPES[m.type](m)},c,s),hidden:m.hidden,added:true}))
   return[...own,...added].filter(x=>all||!x.hidden)
 }
@@ -162,7 +162,8 @@ export function holdHard(){
 // ---------- What to do next ----------
 const FULL_HITTING_PER_WEEK=2
 function fullDue(c){
-  if(c==='throwing')return!holdHard()&&!MAIN.some(m=>CARDS[m].arm&&todayLog().some(s=>s.c===m))
+  // One full throwing day a week leaves the other hard day for catching or infield.
+  if(c==='throwing')return!holdHard()&&!inWeek(log()).some(s=>s.c===c&&s.s==='full')&&!MAIN.some(m=>CARDS[m].arm&&todayLog().some(s=>s.c===m))
   const full=log().filter(s=>s.c===c&&s.s!==CARDS[c].light)
   return inWeek(full).length<FULL_HITTING_PER_WEEK&&(!full.length||daysSince(full.at(-1).ts)>=2)
 }
@@ -170,16 +171,28 @@ function fullDue(c){
 export function nextSide(c){
   const{light,sides}=CARDS[c]
   if(light&&!fullDue(c))return light
+  const lead=CARDS[c].opposite&&lastOf(CARDS[c].opposite)
+  if(lead&&daysSince(lead.ts)<=2&&(lastOf(c)?.ts||0)<lead.ts)return lead.s==='A'?'B':'A'
   const last=s=>log().filter(q=>q.c===c&&q.s===s).at(-1)?.ts||0
-  const open=Object.keys(sides).filter(s=>s!==light&&!(sides[s].hard&&holdHard()))
+  const open=Object.keys(sides).filter(s=>s!==light&&!sides[s].spare&&!(sides[s].hard&&holdHard()))
   return open.sort((a,b)=>last(a)-last(b))[0]
 }
-// Main workouts still owed this week, the one due earliest first: (done + 1) / goal.
-// Ties go to the one done longest ago.
+// Main workouts still owed this week, in WEEK order. One done yesterday waits if anything else is owed.
 export function deal(){
-  const today=todayLog().map(s=>s.c),due=c=>(week(c)+1)/goal(c)
-  return MAIN.filter(c=>!today.includes(c)&&due(c)<=1&&!(CARDS[c].arm&&armFeel()==='pain')).sort((a,b)=>due(a)-due(b)||(lastOf(a)?.ts||0)-(lastOf(b)?.ts||0))
+  const today=todayLog().map(s=>s.c),yesterday=c=>lastOf(c)&&daysSince(lastOf(c).ts)===1
+  const owed=WEEK.filter((c,i)=>{
+    const nth=WEEK.slice(0,i+1).filter(q=>q===c).length
+    return nth>week(c)&&nth<=goal(c)
+  })
+  return[...new Set(owed)].filter(c=>!today.includes(c)&&!(CARDS[c].arm&&armFeel()==='pain')).sort((a,b)=>yesterday(a)-yesterday(b)||0)
 }
+// Today's workouts in the suggested order: agility before fielding, the main one, then throwing and hitting.
+export function todayPlan(){
+  const did=todayLog().map(s=>s.c),main=MAIN.find(c=>did.includes(c))||deal()[0]
+  const before=STACK.filter(c=>CARDS[c].before?.includes(main)&&(did.includes(c)||week(c)<goal(c)))
+  return[...before,...(main?[main]:[]),...STACK.filter(c=>CARDS[c].daily)].filter(c=>!(CARDS[c].arm&&armFeel()==='pain')||did.includes(c)).map(c=>({c,done:did.includes(c)}))
+}
+export const easingIn=c=>{const n=log().filter(s=>s.c===c&&s.min).length,left=(CARDS[c].easeIn||0)-n;return left>0?`Easing in: do one set less of everything for your next ${left>1?left+' '+CARDS[c].name.toLowerCase()+' workouts':CARDS[c].name.toLowerCase()+' workout'}.`:''}
 export const entries=(id,v)=>log().filter(s=>s.data?.[id]&&(v===undefined||(s.data[id].v||'')===v)).map(s=>({ts:s.ts,...s.data[id]}))
 export const lastLift=(id,v)=>entries(id,v).filter(e=>e.sets?.some(Boolean)).at(-1)
 export const working=sets=>(sets||[]).filter(q=>q&&!q.warm)
@@ -194,7 +207,7 @@ export const setsText=(sets,lift)=>sets.filter(Boolean).map(q=>lift?.lo||!lift?`
 export function metrics(){
   const out=[],moves=everyMovement()
   const add=(id,name,pts,o={})=>{pts=pts.filter(p=>Number.isFinite(p.v));if(pts.length)out.push({id,name,pts,...o})}
-  add('sixty','Timed 60',entries('sixty').map(e=>({ts:e.ts,v:e.num})),{low:true,u:'seconds'})
+  for(const[id,name,o]of[['sixty','Timed 60',{low:true,u:'seconds'}],['shuttle','5-10-5',{low:true,u:'seconds'}],['broad','Broad jump',{u:'inches'}]])add(id,name,entries(id).map(e=>({ts:e.ts,v:e.num})),o)
   add('qr','Quick release, best set',entries('qr').map(e=>({ts:e.ts,v:Math.max(...Object.values(e.counts||{}))})),{u:'throws in 20 s'})
   add('ld','Hard line drives',entries('ld').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'of 5'})
   add('t2','Throws to second',entries('t2').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'throws'})
@@ -225,7 +238,7 @@ export function describe(session){
     if(d.pick?.length)bits.push(d.pick.map(name).join(', '))
     if(d.items&&Object.keys(d.items).length)bits.push(Object.keys(d.items).map(name).join(', '))
     for(const[k,n]of Object.entries(d.counts||{}))bits.push((x?.counts?.find(q=>q[0]===k)?.[1]||k)+' '+n)
-    if(d.num)bits.push(d.num+' s')
+    if(d.num)bits.push(d.num+' '+(x?.num?.unit||''))
     return[x?.n||id,bits.join(': ')||'Done']
   })
 }

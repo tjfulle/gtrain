@@ -1,4 +1,4 @@
-import{CARDS,MAIN,STACK,armCheckDue,armFeel,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
+import{CARDS,STACK,armCheckDue,armFeel,countBest,dayKey,db,easingIn,entries,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,setsText,title,todayLog,todayPlan,topRange,week,weekStart,working,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,noteDialog,noteText,settingsPanel,sharedActions,toast}from'./ui.js'
 import{art,icon}from'./art.js'
 
@@ -12,15 +12,15 @@ const stepRows=(c,s,full)=>`<ol class="rows">${movements(c,s).map((x,i)=>{
 const tick=on=>`<span class="tick ${on?'on':''}" aria-hidden="true">${on?'✓':''}</span>`
 const startLabel=(c,s)=>drafts[c+s]?'Resume workout':'Start workout'
 
-// The next thing to do: a workout in progress, today's main workout, then throwing and hitting.
+// What the big card shows: his pick, else a workout in progress, else the next one in today's plan.
 function upNext(){
   const open=Object.values(drafts).filter(d=>d.elapsed||d.since).sort((a,b)=>b.start-a.start)[0]
-  if(open)return{c:open.c,s:open.s,label:'In progress'}
-  const did=c=>todayLog().some(x=>x.c===c),main=deal()[0]
-  if(main&&!MAIN.some(did))return{c:main,s:sides(main).includes(pickedSide)?pickedSide:nextSide(main),label:'Main workout today'}
-  const daily=STACK.find(c=>CARDS[c].daily&&!did(c)&&!(CARDS[c].arm&&armFeel()==='pain'))
-  return daily?{c:daily,s:nextSide(daily),label:'Next up'}:null
+  const c=picked||open?.c||todayPlan().find(p=>!p.done)?.c
+  if(!c)return null
+  const started=sides(c).find(s=>drafts[c+s])
+  return{c,s:pickedSide&&sides(c).includes(pickedSide)?pickedSide:started??nextSide(c),going:started!==undefined}
 }
+let picked=''
 let pickedSide=''
 const sides=c=>Object.keys(CARDS[c].sides)
 const usualTime=(c,s)=>{const t=log().filter(q=>q.c===c&&q.s===s&&q.min).slice(-3);return t.length?`About ${Math.round(minutes(t)/t.length)} min`:''}
@@ -29,13 +29,15 @@ const count=c=>goal(c)?`${week(c)} of ${NEEDS[c]||goal(c)} this week`:CARDS[c].a
 
 function hero(){
   const up=upNext()
-  if(!up)return`<section class="hero"><div><h1>Done for today</h1><p>${todayLog().length} session${todayLog().length===1?'':'s'}, ${fmtMin(minutes(todayLog()))}</p></div>${art('done')}<div class="acts"><button data-act="chooser">Do something else</button></div></section>`
-  const{c,s,label}=up,going=label==='In progress',v=CARDS[c].sides[s],time=usualTime(c,s)
-  return`<section class="hero"><div><p>${label}</p><h1>${title(c,s)}</h1><p>${v.focus||CARDS[c].about}</p>${time?`<p>${time}</p>`:''}</div>${art(c,s)}
-  ${!going&&!CARDS[c].daily&&sides(c).length>1?`<div class="ab" role="group" aria-label="Choose a version">${sides(c).map(k=>`<button data-act="side" data-s="${k}" aria-pressed="${k===s}">${title(c,k)}</button>`).join('')}</div>`:''}
+  if(!up)return`${planTabs()}<section class="hero"><div><h1>Done for today</h1><p>${todayLog().length} session${todayLog().length===1?'':'s'}, ${fmtMin(minutes(todayLog()))}</p></div>${art('done')}<div class="acts"><button data-act="chooser">Do something else</button></div></section>`
+  const{c,s,going}=up,v=CARDS[c].sides[s],time=usualTime(c,s),choices=sides(c).filter(k=>!CARDS[c].sides[k].spare)
+  return`${planTabs(c)}<section class="hero"><div>${going?'<p>In progress</p>':''}<h1>${title(c,s)}</h1><p>${v.focus||CARDS[c].about}</p>${time?`<p>${time}</p>`:''}</div>${art(c,s)}
+  ${!going&&!CARDS[c].daily&&choices.length>1?`<div class="ab" role="group" aria-label="Choose a version">${choices.map(k=>`<button data-act="side" data-s="${k}" aria-pressed="${k===s}">${title(c,k)}</button>`).join('')}</div>`:''}
   <button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button>
-  <div class="acts"><button data-act="card" data-c="${c}" data-s="${s}">See what’s in it</button><button data-act="chooser">Something else</button></div></section>`
+  <div class="acts"><button data-act="card" data-c="${c}" data-s="${s}">${CARDS[c].daily?'Other versions':'See what’s in it'}</button><button data-act="chooser">Something else</button></div></section>`
 }
+// Today's workouts, in any order he likes.
+const planTabs=now=>`<div class="plantabs" role="group" aria-label="Today’s workouts, in any order">${todayPlan().map(({c,done})=>`<button data-act="pick-card" data-c="${c}" aria-pressed="${c===now}" class="${done?'over':''}">${icon(done?'check':CARDS[c].icon)}${CARDS[c].name}</button>`).join('')}</div>`
 const cardRow=(c,sub,on)=>`<li><button data-act="card" data-c="${c}">${icon(CARDS[c].icon)}<span>${CARDS[c].name}<small>${sub}</small></span>${on?`<i class="did">${icon('check')}</i>`:icon('next')}</button></li>`
 const cardList=()=>`<ul class="list">${Object.keys(CARDS).map(c=>cardRow(c,goal(c)?`${CARDS[c].daily?title(c,nextSide(c))+', ':''}${count(c)}`:CARDS[c].about,todayLog().some(x=>x.c===c))).join('')}</ul>`
 function weekStrip(){
@@ -54,7 +56,7 @@ today(){
   ${feel==='pain'?`<section class="alert"><h2>Arm pain? No throwing.</h2><p>Stop and tell your dad or coach. Throwing, catching and infield are off until your arm feels good.</p><button data-act="armgood">It feels good now</button></section>`:''}
   ${armCheckDue()?`<section class="check-in"><h2>How’s your arm today?</h2><p class="soft">You threw hard recently, and soreness can show up late.</p><div>${FEELS.map(([v,l])=>`<button data-act="morning" data-v="${v}">${l}</button>`).join('')}</div></section>`:''}
   ${hero()}
-  <section><h2>Every day</h2><ul class="list">${cardRow('warmup',CARDS.warmup.about,did('warmup'))}${STACK.filter(c=>CARDS[c].daily).map(c=>cardRow(c,CARDS[c].arm&&feel==='pain'?'Off until your arm feels good':`${title(c,nextSide(c))}, ${count(c)}`,did(c))).join('')}${done.some(x=>CARDS[x.c]?.recover)?cardRow('recovery','5–8 min after throwing or catching',did('recovery')):''}</ul></section>
+  <ul class="list">${cardRow('warmup',CARDS.warmup.about,did('warmup'))}${done.some(x=>CARDS[x.c]?.recover)?cardRow('recovery','5–8 min after throwing or catching',did('recovery')):''}</ul>
   <section><h2>This week</h2>${weekStrip()}${weekBars()}</section></div>`
 },
 cards:()=>`<div class="page"><h1>Workouts</h1>${cardList()}<button class="alt" data-act="settings">Settings and backup</button></div>`,
@@ -100,6 +102,7 @@ const paintClock=()=>play&&document.querySelectorAll('.clock').forEach(e=>e.text
 const clockText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
 setInterval(paintClock,1000)
 function leave(){
+  stopCall()
   play=null;tm=null;wake?.release();wake=null
   $('#play').hidden=true;$('#app').inert=false;render()
 }
@@ -119,7 +122,7 @@ function renderWorkout(){
   $('#play header').innerHTML=`<div><button data-act="leave">‹ Home</button><b class="mid">${title(c,s)}</b><button data-act="pause">${play.since?'Pause':'Resume'}</button></div>`
   $('#play footer').innerHTML='<div><button class="go" data-act="finish">Finish workout</button></div>'
   $('#step').innerHTML=`<div><p class="total ${play.since?'':'paused'}"><span class="clock"></span></p>
-  ${o.cue?`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(lastCue?'Last time: '+lastCue:'One thing to think about')}"></label>`:''}
+  ${easingIn(c)?`<p class="tip">${easingIn(c)}</p>`:''}${o.cue?`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(lastCue?'Last time: '+lastCue:'One thing to think about')}"></label>`:''}
   ${o.list?readList():`<div class="list">${stepRows(c,s)}</div>`}
   <button class="quiet" data-act="discard">Cancel this workout</button>${tm?.rest?restBar():''}</div>`
   paintClock();paintTimer()
@@ -146,19 +149,21 @@ function renderStep(){
   h+=noteText(x)
   if(tm&&!tm.rest)h+=timerBox()
   if(x.lift)h+=liftBox(x,d)
+  if(x.call)h+=`<button class="caller" data-act="call" aria-live="assertive">${CALL_IDLE[x.call]}</button>`
   if(x.sets)h+=`<div class="boxes">${Array.from({length:x.sets},(_,i)=>`<button data-act="box" data-i="${i}" aria-pressed="${!!d.sets?.[i]}" aria-label="Set ${i+1}">${i+1}</button>`).join('')}</div>`
   const list=exercises(x)
   if(x.items)h+=`<div>${list.map(e=>checkRow('item',e,!!d.items?.[e.id],e.d)).join('')}</div>`
   if(x.pick)h+=`<div>${list.map(e=>checkRow('pick',e,!!d.pick?.includes(e.id),'10 swings')).join('')}</div>`
   if(x.items||x.pick)h+='<button class="alt" data-act="addexercise">Add a drill</button>'
   if(x.counts)h+=x.counts.map(q=>counter(x,q)).join('')
-  if(x.num){const e=entries(x.id).map(e=>e.num).filter(Number.isFinite);h+=`<label class="cue" for="num">${x.num}<input id="num" inputmode="decimal" value="${d.num??''}" placeholder="0.00" style="font-size:34px;max-width:200px"></label><p class="soft">${e.length?`Best ${Math.min(...e)} s, last ${e.at(-1)} s`:'No time logged yet'}</p>`}
+  if(x.num){const m=x.num,e=entries(x.id).map(e=>e.num).filter(Number.isFinite);h+=`<label class="cue" for="num">${m.label}<input id="num" inputmode="decimal" value="${d.num??''}" placeholder="0" style="font-size:30px;max-width:200px"></label><p class="soft">${e.length?`Best ${bestOf(m,e)} ${m.unit}, last ${e.at(-1)} ${m.unit}`:'Optional. First one sets the mark'}</p>`}
   if(o.foot)h+=`<p class="soft">${o.foot}</p>`
   h+=`<button class="alt" data-act="note">${db['n-'+x.id]?'Edit drill note':'Add a drill note or video link'}</button>`
   if(tm?.rest)h+=restBar()
   $('#step').innerHTML=`<div>${h}</div>`
   paintTimer()
 }
+const bestOf=(m,list)=>(m.low?Math.min:Math.max)(...list)
 function counter(x,[k,label,max]){
   const b=countBest(x.id,k),attrs=`data-act="count" data-id="${x.id}" data-k="${k}" data-m="${max}"`
   return`<div class="count"><div><b>${label}</b><p class="soft">${b?`Last ${b.last}, best ${b.best}`:'Optional. First one sets the mark'}</p></div><div class="stepper"><button ${attrs} data-d="-1" aria-label="One fewer">−</button><output>${play.data[x.id]?.counts?.[k]??'–'}</output><button ${attrs} data-d="1" aria-label="One more">+</button></div></div>`
@@ -260,12 +265,35 @@ setInterval(()=>{
   paintTimer()
 },100)
 
+// ---------- Calling reps: time to get set, a random wait, then the call ----------
+const CALL_IDLE={go:'Tap, get set, react to the call',cones:'Tap, get set, run to the number'}
+const SET_MS=4000,WAIT_MS=[2000,5000]
+let calling
+const say=text=>{try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(text))}catch{}}
+function stopCall(){clearTimeout(calling);calling=null}
+function callRep(){
+  if(calling){stopCall();return redraw()}
+  const x=steps()[play.i],box=$('.caller'),show=(text,cls)=>{box.textContent=text;box.className='caller '+cls}
+  show('Get set','set');say('Get set')
+  calling=setTimeout(()=>{
+    show(x.call==='go'?'Wait for it':'Listen','set')
+    calling=setTimeout(()=>{
+      const word=x.call==='go'?'Go':String(1+Math.floor(Math.random()*4))
+      beep(1500,500);if(x.call==='cones')say(word)
+      navigator.vibrate?.(300);show(word+(x.call==='go'?'!':''),'now')
+      const d=D(),n=Array.from({length:x.sets},(_,i)=>!!d.sets?.[i]).indexOf(false)
+      if(n>=0){(d.sets??=[])[n]=true;saveDraft();document.querySelectorAll('.boxes button')[n]?.setAttribute('aria-pressed','true')}
+      calling=setTimeout(()=>{calling=null;show(CALL_IDLE[x.call],'')},4000)
+    },WAIT_MS[0]+Math.random()*(WAIT_MS[1]-WAIT_MS[0]))
+  },SET_MS)
+}
+
 // ---------- Actions ----------
-function saveSession(o){pickedSide='';const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
+function saveSession(o){picked=pickedSide='';const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
 function cardDialog(c,s=nextSide(c)){
   const o=CARDS[c],v=o.sides[s],list=sides(c),pain=o.arm&&armFeel()==='pain',hold=v.hard&&holdHard()
   dialog(`<h2>${title(c,s)}</h2><p class="soft">${v.focus||o.about}</p>${list.length>1?`<div class="chips versions">${list.map(k=>`<button data-act="card" data-c="${c}" data-s="${k}" aria-pressed="${k===s}">${title(c,k)}<small>${o.sides[k].name?'':o.sides[k].focus}</small></button>`).join('')}</div>`:''}
-  ${hold?`<p class="tip">${hold}</p>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft">${o.foot}</p>`:''}
+  ${hold?`<p class="tip">${hold}</p>`:''}${easingIn(c)?`<p class="tip">${easingIn(c)}</p>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft">${o.foot}</p>`:''}
   <div class="stk foot">${pain?`${hold?'':'<p class="tip">You logged arm pain. Stop throwing and tell your dad or coach.</p>'}<button class="go" data-act="armgood">My arm feels good now</button>`:`<button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button>`}<button class="alt" data-act="close">Close</button></div>`)
 }
 const chooser=()=>dialog(`<h2>Pick a workout</h2><div class="stk">${cardList()}<button class="alt" data-act="close">Close</button></div>`)
@@ -303,7 +331,8 @@ const ACT={
   chooser,
   minutes:b=>{closeDialog();gotMinutes(+b.v||undefined)},
   pause:()=>{play.since?stopClock(play):play.since=Date.now();redraw()},
-  side:b=>{pickedSide=b.s;render()},
+  side:b=>{picked=upNext().c;pickedSide=b.s;render()},
+  'pick-card':b=>{picked=b.c;pickedSide='';render()},
   more:()=>{shown+=40;render()},
   del:b=>{const v=db[b.k];put(b.k,null);render();toast('Deleted.',()=>{put(b.k,v);render()})},
   jump:b=>{const i=+b.i;if(i<0||i>=steps().length)return;openStep(i)},
@@ -324,6 +353,7 @@ const ACT={
     redraw()
   },
   addexercise:()=>exerciseDialog(steps()[play.i],null,()=>redraw()),
+  call:callRep,
   count:b=>{const c=(play.data[b.id]??={}).counts??={};c[b.k]=Math.min(+b.m,Math.max(0,(c[b.k]??0)+ +b.d));redraw()},
   log:b=>{
     const x=steps()[play.i],sets=D().sets,q=sets[b.i]
@@ -380,7 +410,7 @@ function finish(min,arm){
   for(const x of steps()){
     const d=data[x.id]
     if(!d)continue
-    if(x.num){const e=entries(x.id).map(e=>e.num).filter(Number.isFinite);if(d.num&&(!e.length||d.num<Math.min(...e)))wins.push(`${x.n} ${d.num} s`)}
+    if(x.num&&d.num){const e=entries(x.id).map(e=>e.num).filter(Number.isFinite);if(bestOf(x.num,[...e,d.num])===d.num&&!e.includes(d.num))wins.push(`${x.n} ${d.num} ${x.num.unit}`)}
     for(const[k,l]of x.counts||[]){const b=countBest(x.id,k);if(d.counts?.[k]>0&&(!b||d.counts[k]>b.best))wins.push(`${l} ${d.counts[k]}`)}
     if(x.lift?.hi&&topRange(x,d))wins.push(`${x.n}: add weight next time`)
   }
@@ -389,6 +419,7 @@ function finish(min,arm){
   toast(`${title(p.c,p.s)} finished.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
 }
 function openStep(i){
+  stopCall()
   play.i=i
   if(!tm?.rest)tm=null
   saveDraft();renderPlay()
@@ -404,7 +435,7 @@ document.addEventListener('input',e=>{
   const v=e.target.value
   if(e.target.id==='cue'){play.cue=v;saveDraft()}
   if(e.target.dataset.set)editSet(e.target)
-  if(e.target.id==='num'){const n=parseFloat(v.replace(',','.'));if(n>=4&&n<=20)D().num=n;else delete D().num;saveDraft()}
+  if(e.target.id==='num'){const n=parseFloat(v.replace(',','.'));const m=steps()[play.i].num;if(n>=m.min&&n<=m.max)D().num=n;else delete D().num;saveDraft()}
 })
 document.addEventListener('focusin',e=>{if(e.target.dataset.set)e.target.select()})
 document.addEventListener('change',e=>{

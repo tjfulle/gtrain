@@ -43,9 +43,10 @@ Code changes show up the second time the app is opened. Database changes show up
 
 Each day is one main workout, then short throwing and hitting.
 
-- **Main workouts** (speed, strength, catching, infield): the one whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the one done longest ago.
+- **Main workouts** follow `WEEK` in `cards.js`: speed, strength, catching, speed, strength, infield. It suggests the first one still owed this week, and holds back one done yesterday if anything else is owed.
+- **Agility** is suggested on catching and infield days, before them.
 - **Throwing and hitting** are daily cards: 5-7 days a week, counted in days. The short version is the default. A full hitting session is suggested up to twice a week with a day between.
-- Within a card, it suggests the version done longest ago. Anything can be chosen by hand.
+- Within a card, it suggests the version done longest ago. The buttons above the big card start today's workouts in any order, and Something else has the rest. Versions marked `spare` are for days without a partner and are never suggested.
 
 The week starts Monday.
 
