@@ -7,10 +7,18 @@ const encode=text=>btoa(Array.from(new TextEncoder().encode(text),b=>String.from
 const decode=b64=>new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g,'')),c=>c.charCodeAt()))
 const toFile=data=>'{\n'+Object.keys(data).sort().map(k=>JSON.stringify(k)+': '+JSON.stringify(data[k])).join(',\n')+'\n}\n'
 
-async function github({repo,token},path,options={}){
-  const res=await fetch(API+repo+path,{...options,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}})
+async function request({repo,token},path,options={},accept='application/vnd.github+json'){
+  const res=await fetch(API+repo+path,{...options,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:accept}})
   if(!res.ok)throw Object.assign(new Error('GitHub answered '+res.status),{status:res.status})
-  return res.json()
+  return res
+}
+const github=async(...args)=>(await request(...args)).json()
+
+// Files kept beside the database, such as recordings.
+export const loadFile=async(settings,path)=>(await request(settings,'/contents/'+path,{},'application/vnd.github.raw+json')).blob()
+export async function saveFile(settings,path,blob){
+  const url=await new Promise(done=>{const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(blob)})
+  await github(settings,'/contents/'+path,{method:'PUT',body:JSON.stringify({message:'Add recording',content:url.split(',')[1]})})
 }
 
 // The remote file wins, except for entries changed on this phone since the last sync.

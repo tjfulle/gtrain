@@ -1,5 +1,6 @@
 import{CARDS,STACK,armChecks,armFeel,db,dayKey,describe,exercises,fmtDay,fmtMin,goal,inWeek,listKind,log,metrics,minutes,movements,onSync,put,read,runSync,saveExercise,setsText,slug,sync,tally,title,weekStart,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,field,metricPanel,noteDialog,settingsPanel,sharedActions,toast}from'./ui.js'
+import{loadVoices,saveVoice,toWav,voices,voiceUrl}from'./voices.js'
 
 let metric=read('gt-metric',''),filter='',shown=40,card='strength.A',back=0
 const WEEKS=12
@@ -30,6 +31,14 @@ exercises(){
     ${exercises(x,true).map(e=>`<div class="exrow ${e.hidden?'off':''}"><span>${esc(e.n)}${used[x.id+'|'+e.id]?`<small>Done ${used[x.id+'|'+e.id]} time${used[x.id+'|'+e.id]>1?'s':''}</small>`:''}</span>${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener">Video</a>`:''}<button data-act="edit" data-m="${x.id}" data-id="${e.id}">Edit</button><button data-act="hide" data-m="${x.id}" data-id="${e.id}">${e.hidden?'Show':'Hide'}</button></div>`).join('')}
     ${listKind(x)?`<button class="alt" data-act="add" data-m="${x.id}" style="margin-top:12px">Add exercise</button>`:''}</section>`).join('')}
   <button class="go" data-act="newmove">Add a movement to ${title(c,s)}</button><p class="soft">Hiding takes something off the card and keeps its history.</p>`
+},
+voices(){
+  const list=voices(),names={start:'Start of the day',finish:'End of a workout',both:'Both'}
+  return`<h1>Voices</h1><section class="panel"><h2>Add a message</h2>${sync.token?`<div class="stk">${field('vwho','Who is it from?','','maxlength="40" placeholder="Mom"')}
+  <label class="cue" for="vwhen">When it plays<select id="vwhen"><option value="finish">When he finishes a workout</option><option value="start">When he starts his first workout of the day</option><option value="both">Both</option></select></label>
+  <div class="recorder"><button class="go" data-act="record">Record</button><label class="alt pickfile" for="vfile">Use a file<input id="vfile" type="file" accept="audio/*,.m4a,.mp3,.wav"></label></div><div id="preview"></div></div>
+  <p class="soft">Up to 30 seconds. Recordings are saved in your private repo, not on the public site.</p>`:'<p class="soft">Connect the database in <a href="#settings">Settings</a> first, so recordings go to your private repo.</p>'}</section>
+  <section class="panel"><h2>Messages</h2>${list.map(v=>`<div class="exrow"><span>${esc(v.who)}<small>${names[v.when]||''}</small></span>${voiceUrl(v.k)?`<audio controls preload="metadata" src="${voiceUrl(v.k)}"></audio>`:'<small>Loading</small>'}<button data-act="delvoice" data-k="${v.k}">Remove</button></div>`).join('')||'<p class="soft">None yet. He hears the one he hasn’t heard for the longest.</p>'}</section>`
 },
 settings:()=>`<h1>Settings</h1><section class="panel"><div class="stk" style="display:grid;gap:12px;max-width:560px">${settingsPanel()}<a class="alt" href="../">Open the athlete app</a></div></section>`
 }
@@ -89,8 +98,34 @@ function saveMovement(){
   closeDialog();render();toast(n+' added.')
 }
 
+let recorder,wav
+async function preview(blob){
+  try{
+    wav=await toWav(blob)
+    $('#preview').innerHTML=`<audio controls src="${URL.createObjectURL(wav)}"></audio><button class="go" data-act="savevoice">Save message</button>`
+  }catch(e){wav=null;$('#preview').innerHTML='';toast(/seconds|silent/.test(e.message)?e.message:'This browser can’t open that recording. Try an .m4a or .mp3 file.')}
+}
+async function record(button){
+  if(recorder?.state==='recording')return recorder.stop()
+  let mic
+  try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch{return toast('Allow the microphone, or use a file.')}
+  const parts=[],r=recorder=new MediaRecorder(mic),limit=setTimeout(()=>r.state==='recording'&&r.stop(),30000)
+  r.ondataavailable=e=>parts.push(e.data)
+  r.onstop=()=>{clearTimeout(limit);mic.getTracks().forEach(t=>t.stop());button.textContent='Record again';if(button.isConnected)preview(new Blob(parts,{type:r.mimeType}))}
+  r.start();button.textContent='Stop'
+}
+async function keepVoice(button){
+  const who=$('#vwho').value.trim()
+  if(!who)return toast('Who is it from?')
+  button.disabled=true;button.textContent='Saving…'
+  try{await saveVoice(who,$('#vwhen').value,wav);wav=null;await loadVoices();render();toast('Saved. His phone gets it the next time it syncs.')}
+  catch{button.disabled=false;button.textContent='Save message';toast('Couldn’t save it to GitHub. Check the connection and try again.')}
+}
 const ACT={
   ...sharedActions(render),
+  record:(b,button)=>record(button),
+  savevoice:(b,button)=>keepVoice(button),
+  delvoice:b=>{const v=db[b.k];put(b.k,null);render();toast('Removed.',()=>{put(b.k,v);render()})},
   week:b=>{back=b.b!==undefined?+b.b:Math.max(0,back+ +b.d);render();if(b.b!==undefined)scrollTo(0,0)},
   note:b=>noteDialog(move(b.id),render),
   more:()=>{shown+=60;render()},
@@ -105,7 +140,7 @@ const ACT={
   },
   newmove:newMovement,savemove:saveMovement
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act](b.dataset)})
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act](b.dataset,b)})
 document.addEventListener('change',e=>{
   const v=e.target.value
   if(e.target.dataset.min){
@@ -113,6 +148,7 @@ document.addEventListener('change',e=>{
     if(v&&!(n>=1&&n<=600)){e.target.value=min||'';return toast('Minutes should be 1 to 600.')}
     put(k,v?{...rest,min:n}:rest);toast('Time saved.')
   }
+  if(e.target.id==='vfile'&&e.target.files[0])preview(e.target.files[0])
   if(e.target.id==='metric'){metric=v;write('gt-metric',v);render()}
   if(e.target.id==='filter'){filter=v;render()}
   if(e.target.id==='card'){card=v;render()}
@@ -120,11 +156,12 @@ document.addEventListener('change',e=>{
 })
 // Hold the redraw while a session is open for reading or a field is in use.
 onSync(()=>{
-  const busy=$('#dlg').open||$('details[open]')||document.activeElement?.matches('input,textarea,select')
+  loadVoices().then(()=>{if(viewName()==='voices'&&!wav&&recorder?.state!=='recording'&&!$('#vwho')?.value)render()})
+  const busy=$('#dlg').open||viewName()==='voices'||$('details[open]')||document.activeElement?.matches('input,textarea,select')
   busy?showStatus():render()
 })
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)runSync()})
 addEventListener('hashchange',()=>{render();scrollTo(0,0)})
 addEventListener('online',runSync)
 addEventListener('resize',drawChart)
-render();runSync()
+render();loadVoices();runSync()
