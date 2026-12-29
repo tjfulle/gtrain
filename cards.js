@@ -9,11 +9,15 @@
 const shuffle={n:'Shuffle progression',d:'Down and back each',items:['Fielding position, L/R','Backhand, shuffle left','Forehand, shuffle right','Ready position to sprint','Lateral, hand in glove','Lateral to scap squeeze','Lateral to throw']}
 const hops=['Funneling','Short hop, straight on','Short hop, backhand','Short hop, glove side']
 const infield=focus=>[shuffle,{n:'Hands 1: no glove',d:'~5 each',items:hops},{n:'Hands 2: with glove',d:'~5 each',items:hops},{n:'Hands 3: glove to power position',d:'~5 each',items:hops},{n:'Choose your hop'},{n:'Fungos',d:'Rest of session',note:focus}]
-const hitting=pick=>[
-  {n:'Activation',d:'30 s each, no swings',t:30,r:['See saw','Half turn','Full turn']},
-  {n:'Tee',d:'10 swings each',note:'Start with Swing away, then pick 2–4 drills.',pick:['Swing away',...pick]},
-  ...['Soft toss (focused)','Overhand toss','Machine'].map(n=>({n,d:'2–3 rounds × 5–8',sets:3,note:'Third round is optional.'})),
-  {n:'Challenge round',d:'5 swings',note:'If time. Count hard line drives. Beat last time.',id:'ld',counts:[['c','Hard line drives',5]]}]
+// Drills need only a tee and a mirror, so they are the home workouts (A, C).
+// Cage time (B, D) goes to moving balls. About 50-70 swings each, one round instead of two.
+const bodyMoves=r=>({n:'Body moves',id:'activation',d:'2 min each, no ball',note:'In front of a mirror if you can.',t:120,r})
+const activation={n:'Activation',d:'30 s each, no swings',t:30,r:['See saw','Half turn','Full turn']}
+const tee=pick=>({n:'Tee',d:'10 swings each',note:'Start with Swing away, then pick 2–4 drills.',pick:['Swing away',...pick]})
+const teeWarmup={n:'Tee warm-up',d:'10 swings'}
+const rounds=(n,note='Third round is optional.')=>({n,d:'2–3 rounds × 5–8',sets:3,note})
+const spot={n:'Hit your spot',d:'10 swings',note:'Pick a spot on the net. Count the hard ones that hit it. Beat last time.',id:'spot',counts:[['c','On target',10]]}
+const challenge={n:'Challenge round',d:'5 swings',note:'Count hard line drives. Beat last time.',id:'ld',counts:[['c','Hard line drives',5]]}
 const s30=(n,note)=>({n,d:'30 s',t:30,note}),sides=['Left','Right']
 export const CARDS={
 warmup:{name:'Dynamic warmup',about:'Every day, before anything else',list:1,sides:{'':{steps:[
@@ -45,9 +49,19 @@ strength:{name:'Strength',about:'Rest 2–3 min on lifts 1–2',foot:'Top of ran
     {n:'Hip extension',d:'3 × 8–10',lift:{sets:3,lo:8,hi:10},choose:['Hip thrust','Single-leg RDL']},
     {n:'Carry',d:'3 × 30 yd',lift:{sets:3},choose:['Farmer carry','Suitcase carry']},
     {n:'Med ball rotational throw',d:'3 × 5 / side',lift:{sets:3},choose:['Scoop toss','Shot put throw']}]}}},
-hitting:{name:'Hitting',about:'2 sessions a week',cue:1,goal:{off:2,in:2},sides:{
-  A:{focus:'Path and plane',steps:hitting(['Bat path drill','Get on plane','Knob to knee','Crossover drill','Rock the baby'])},
-  B:{focus:'Timing and lower half',steps:hitting(['Flamingo','Hit pause drill','Stride drill','Separation drill','Bounced ball','Kabooom'])}}},
+hitting:{name:'Hitting',about:'2 sessions a week, 20–30 min',cue:1,goal:{off:2,in:2},sides:{
+  A:{focus:'Home tee: path and plane',steps:[bodyMoves(['Separation drill','Half turns','Full turns']),
+    tee(['Bat path drill','Get on plane','Knob to knee','Crossover drill','Rock the baby']),
+    {n:'Inside, middle, away',d:'5 swings each',note:'Move the tee: inside pitch out front, away pitch deeper.',items:['Inside','Middle','Away']},spot]},
+  B:{focus:'Cage: build up to machine',steps:[activation,teeWarmup,
+    {n:'Toss drills',d:'10 swings each',note:'Pick one or two.',pick:['Focused soft toss','Bounced ball','Changeup drill']},
+    rounds('Overhand toss'),rounds('Machine'),challenge]},
+  C:{focus:'Home tee: lower half and timing',steps:[bodyMoves(['Stride drill','Separation with resistance','Full turns with timing']),
+    tee(['Flamingo','Hit pause drill','Paint stick drill','Knob to knee','Kabooom']),
+    {n:'High and low',d:'5 swings each',note:'Move the tee, keep the same swing.',items:['High','Low']},spot]},
+  D:{focus:'Cage: compete',steps:[activation,teeWarmup,
+    rounds('Mixed toss','Thrower mixes speed and location. Third round is optional.'),rounds('Machine','Game speed. Third round is optional.'),
+    {n:'Situations',d:'3–5 swings each',items:['Two strikes','Runner on second, no outs: right side','Runner on third, one out: drive it deep','Hit and run']},challenge]}}},
 catching:{name:'Catching',about:'45 min',goal:{off:1,in:1},recover:1,sides:{
   A:{focus:'Receive and block',steps:[
     {n:'Receiving',d:'15 min',t:900,items:['Barehand short hops','Glove inside and outside','Glove high and low','Random: partner varies location, velocity']},

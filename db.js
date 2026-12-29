@@ -2,6 +2,7 @@ import{CARDS,CARDS_PER_DAY,STACK}from'./cards.js'
 import{syncDb}from'./sync.js'
 
 // ---------- Storage: one key-value map, kept on the device and synced to GitHub ----------
+// Sets are {w weight, r reps, warm if a warm-up}.
 // s-<id>                  session {ts, c card, s side, min (absent if not timed), cue, data {movement id: what was done}}
 // x-<slot>.<exercise id>  exercise added or edited {slot, id, n, url, hidden}
 // m-<card>.<side>.<id>    movement added or hidden {c, s, id, n, d, type, sets, lo, hi, t, hidden}
@@ -115,7 +116,11 @@ export const title=(c,s)=>(CARDS[c]?.name||c)+(s?' '+s:'')
 // ---------- The log ----------
 export const log=()=>Object.entries(db).filter(([k])=>k.startsWith('s-')).map(([k,v])=>({k,...v})).sort((a,b)=>a.ts-b.ts)
 export const lastOf=c=>log().filter(s=>s.c===c).at(-1)
-export const nextSide=c=>CARDS[c].sides['']?'':lastOf(c)?.s==='A'?'B':'A'
+// The side done longest ago.
+export function nextSide(c){
+  const last=s=>log().filter(q=>q.c===c&&q.s===s).at(-1)?.ts||0
+  return Object.keys(CARDS[c].sides).sort((a,b)=>last(a)-last(b))[0]
+}
 export const season=()=>db.season?.v||'off'
 export const goal=c=>CARDS[c].goal?.[season()]
 export const week=c=>log().filter(s=>s.c===c&&s.ts>=weekStart())
@@ -131,9 +136,13 @@ export function deal(){
 }
 export const entries=(id,v)=>log().filter(s=>s.data?.[id]&&(v===undefined||(s.data[id].v||'')===v)).map(s=>({ts:s.ts,...s.data[id]}))
 export const lastLift=(id,v)=>entries(id,v).filter(e=>e.sets?.some(Boolean)).at(-1)
-export const topRange=(x,e)=>x.lift.hi&&Array.from({length:x.lift.sets},(_,i)=>e.sets?.[i]).every(q=>q&&q.r>=x.lift.hi)
+export const working=sets=>(sets||[]).filter(q=>q&&!q.warm)
+export function topRange(x,e){
+  const w=working(e.sets)
+  return!!x.lift.hi&&w.length>=x.lift.sets&&w.every(q=>q.r>=x.lift.hi)
+}
 export const countBest=(id,k)=>{const a=entries(id).map(e=>e.counts?.[k]).filter(Number.isFinite);return a.length?{last:a.at(-1),best:Math.max(...a)}:null}
-export const setsText=(sets,lift)=>sets.filter(Boolean).map(q=>lift?.lo||!lift?`${q.w?q.w+' × ':''}${lift&&q.r<lift.lo?'under '+lift.lo:q.r}`:q.w?q.w+' lb':'done').join(', ')
+export const setsText=(sets,lift)=>sets.filter(Boolean).map(q=>lift?.lo||!lift?`${q.w?q.w+' × ':''}${q.r}`:q.w?q.w+' lb':'done').map((t,i)=>sets.filter(Boolean)[i].warm?t+' warm-up':t).join(', ')
 
 // Everything measurable, built from the log so that retired exercises keep their charts.
 export function metrics(){
@@ -143,9 +152,10 @@ export function metrics(){
   add('qr','Quick release, best set',entries('qr').map(e=>({ts:e.ts,v:Math.max(...Object.values(e.counts||{}))})),{u:'throws in 20 s'})
   add('ld','Hard line drives',entries('ld').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'of 5'})
   add('t2','Throws to second',entries('t2').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'throws'})
+  add('spot','Hit your spot',entries('spot').map(e=>({ts:e.ts,v:e.counts?.c})),{u:'of 10'})
   const lifts=new Map()
   for(const s of log())for(const[id,d]of Object.entries(s.data||{})){
-    const sets=(d.sets||[]).filter(q=>q?.r)
+    const sets=working(d.sets).filter(q=>q.r)
     if(!sets.length)continue
     const key=id+'|'+(d.v||'')
     if(!lifts.has(key))lifts.set(key,[])

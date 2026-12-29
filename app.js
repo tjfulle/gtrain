@@ -1,4 +1,4 @@
-import{CARDS,CARDS_PER_DAY,STACK,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,weekStart,write}from'./db.js'
+import{CARDS,CARDS_PER_DAY,STACK,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,noteDialog,noteText,settingsPanel,sharedActions,toast}from'./ui.js'
 
 const mmss=s=>s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s)
@@ -22,7 +22,7 @@ today(){
   ${strip?`<button class="strip" data-act="start" data-c="${strip[0]}" data-s="">${strip[1]}<span>${drafts[strip[0]]?'Resume':'Start'}</span></button>`:''}
   ${finished?`<article class="paper" style="margin-top:18px"><div class="head"><h2>Done for today</h2></div><p>${dealt.map(x=>title(x.c,x.s)).join(', ')}</p><button class="alt" data-act="extra">Pick another card</button></article>`
   :`<div class="pickcard" role="group" aria-label="Choose a card">${STACK.map(k=>`<button data-act="choose" data-c="${k}" aria-pressed="${k===c}">${CARDS[k].name.split(' ')[0]}${did(k)?' ✓':''}</button>`).join('')}</div>
-  <article class="paper"><div class="head"><p class="soft">${when}</p><h2>${title(c,s)}</h2>${s?`<div class="sides" role="group" aria-label="Choose A or B">${Object.entries(CARDS[c].sides).map(([k,v])=>`<button data-act="side" data-c="${c}" data-s="${k}" aria-pressed="${k===s}"><b>${k}</b>${v.focus}</button>`).join('')}</div>`:`<p class="soft">${CARDS[c].about}</p>`}</div>${stepRows(c,s)}
+  <article class="paper"><div class="head"><p class="soft">${when}</p><h2>${title(c,s)}</h2>${s?`<div class="sides" role="group" aria-label="Choose a version">${Object.entries(CARDS[c].sides).map(([k,v])=>`<button data-act="side" data-c="${c}" data-s="${k}" aria-pressed="${k===s}"><b>${k}</b>${v.focus}</button>`).join('')}</div>`:`<p class="soft">${CARDS[c].about}</p>`}</div>${stepRows(c,s)}
   <div class="act"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button></div><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button></article>`}
   <p class="small">Arm pain? Stop and tell your coach.</p></div></div>`
 },
@@ -35,7 +35,7 @@ progress(){
 }}
 const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c).length;return`<li><span>${CARDS[c].name.split(' ')[0]}</span><span class="pips">${Array.from({length:Math.max(goal(c),n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span><span>${n} of ${goal(c)}</span></li>`}).join('')}</ul>`
 let picked='',pickedSide='',extra=false
-const startedSide=c=>['A','B'].find(s=>drafts[c+s])
+const startedSide=c=>Object.keys(CARDS[c].sides).find(s=>drafts[c+s])
 let metric=read('gt-metric',''),shown=20
 function drawChart(){
   const list=metrics().filter(m=>m.pts.length)
@@ -142,26 +142,37 @@ const usual=x=>{const list=exercises(x),before=entries(x.id).at(-1)?.v;return li
 // Start from last time's sets. Once every set reached the top of the range, go up 5 lb and back to the bottom.
 const STEP_UP=5
 function planSets(x,last){
-  const L=x.lift,up=last&&topRange(x,last),had=last?.sets.filter(Boolean)||[]
-  return Array.from({length:L.sets},(_,i)=>{
+  const L=x.lift,up=last&&topRange(x,last),had=working(last?.sets)
+  const warm=(last?.sets||[]).filter(q=>q?.warm).map(({w,r})=>({w,r,warm:true}))
+  return[...warm,...Array.from({length:L.sets},(_,i)=>{
     const q=had[i]||had.at(-1)
     return{w:q?.w?q.w+(up?STEP_UP:0):null,r:!L.lo?1:q?(up?L.lo:q.r):L.lo}
-  })
+  })]
+}
+// Warm-ups climb toward the working weight.
+const WARMUP_SHARE=[.5,.7,.85]
+function warmupSet(sets,lift){
+  const warm=sets.filter(q=>q.warm),top=working(sets)[0]?.w,share=WARMUP_SHARE[Math.min(warm.length,2)]
+  return{w:top?Math.max(Math.round(top*share/5)*5,warm.at(-1)?.w||0):null,r:lift.lo||1,warm:true}
 }
 function liftBox(x,d){
   const L=x.lift,list=exercises(x)
   d.v??=usual(x)?.id||''
-  const chosen=exercises(x,true).find(e=>e.id===d.v),last=lastLift(x.id,d.v),had=last?.sets.filter(Boolean)||[]
+  const chosen=exercises(x,true).find(e=>e.id===d.v),last=lastLift(x.id,d.v)
   d.sets??=planSets(x,last)
-  const up=last&&topRange(x,last)&&had.some(q=>q.w)
+  const up=last&&topRange(x,last)&&last.sets.some(q=>q.w)
+  // Line up warm-ups with last time's warm-ups, and working sets with working sets.
+  const before={true:(last?.sets||[]).filter(q=>q?.warm),false:working(last?.sets)},seen={true:0,false:0}
+  const rows=d.sets.map(q=>{const k=!!q.warm,n=seen[k]++;return{q,label:k?'W':n+1,had:before[k][n]}})
   return`<div class="cue"><label for="ex">Exercise</label><div class="choose"><select id="ex">${chosen?'':'<option value="">Choose one</option>'}${(chosen?.hidden?[chosen,...list]:list).map(e=>`<option value="${e.id}" ${e.id===d.v?'selected':''}>${esc(e.n)}</option>`).join('')}<option value="+">Add new exercise…</option></select>${video(chosen)}</div></div>
   ${up?`<p class="tip">You hit the top of the range on every set last time, so this is up ${STEP_UP} lb. Change it if that’s not the right jump.</p>`:''}
   <div class="sets ${L.lo?'':'noreps'}"><div class="setrow head"><span>Set</span><span>Last time</span><span>lb</span>${L.lo?'<span>Reps</span>':''}<span></span></div>
-  ${d.sets.map((q,i)=>`<div class="setrow ${q.done?'done':''}"><b>${i+1}</b><span class="soft">${had[i]?setsText([had[i]],L):'–'}</span>
+  ${rows.map(({q,label,had},i)=>`<div class="setrow ${q.done?'done':''} ${q.warm?'warm':''}"><button class="setno" data-act="warm" data-i="${i}" aria-pressed="${!!q.warm}" aria-label="${q.warm?'Warm-up set. Make it a working set':'Working set '+label+'. Make it a warm-up'}">${label}</button><span class="soft">${had?setsText([{w:had.w,r:had.r}],L):'–'}</span>
     <input data-set="${i}" data-f="w" id="w${i}" inputmode="decimal" placeholder="BW" value="${q.w??''}" aria-label="Set ${i+1} weight, blank for bodyweight">
     ${L.lo?`<input data-set="${i}" data-f="r" id="r${i}" inputmode="numeric" value="${q.r??''}" aria-label="Set ${i+1} reps">`:''}
-    <button data-act="log" data-i="${i}" aria-pressed="${!!q.done}" aria-label="Set ${i+1} done">✓</button></div>`).join('')}
-  <div class="setbtns"><button data-act="addset">Add set</button>${d.sets.length>1?'<button data-act="dropset">Remove set</button>':''}<button data-act="logall">Check all</button></div></div>`
+    <button class="tickset" data-act="log" data-i="${i}" aria-pressed="${!!q.done}" aria-label="Set ${i+1} done">✓</button></div>`).join('')}
+  <div class="setbtns"><button data-act="addset">+ Set</button><button data-act="addwarm">+ Warm-up</button>${d.sets.length>1?'<button data-act="dropset">Remove</button>':''}<button data-act="logall">Check all</button></div></div>
+  <p class="soft hint">Tap a set’s number to make it a warm-up (W). Warm-ups don’t count toward adding weight.</p>`
 }
 const restBar=()=>`<div class="timer rest" id="timer"><p class="lab"></p><output aria-live="off"></output><button data-act="tstop">Skip</button><div class="fillbar"></div></div>`
 function chooseExercise(v){
@@ -173,7 +184,7 @@ function editSet(input){
   const sets=D().sets,i=+input.dataset.set,f=input.dataset.f,n=parseFloat(input.value.replace(',','.')),old=sets[i][f]
   const v=n>0&&n<2000?(f==='r'?Math.round(n):n):null
   // Carry a new weight down to the sets still to come that had the same one.
-  const same=f==='w'?sets.map((_,j)=>j).filter(j=>j>i&&!sets[j].done&&sets[j].w===old):[]
+  const same=f==='w'?sets.map((_,j)=>j).filter(j=>j>i&&!sets[j].done&&!sets[j].warm===!sets[i].warm&&sets[j].w===old):[]
   sets[i][f]=v
   for(const j of same){sets[j].w=v;$('#w'+j).value=v??''}
   saveDraft()
@@ -226,7 +237,7 @@ setInterval(()=>{
 function saveSession(o){picked=pickedSide='';extra=false;const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
 function cardDialog(c,s=nextSide(c)){
   const o=CARDS[c],e=o.sides[s],both=!('' in o.sides)
-  dialog(`<h2>${title(c,s)}</h2><p class="soft">${e.focus||o.about}</p>${both?`<div class="chips" style="margin-top:12px">${['A','B'].map(v=>`<button data-act="card" data-c="${c}" data-s="${v}" aria-pressed="${v===s}">Side ${v}${v===nextSide(c)?', next up':''}</button>`).join('')}</div>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft" style="margin-top:10px">${o.foot}</p>`:''}
+  dialog(`<h2>${title(c,s)}</h2><p class="soft">${e.focus||o.about}</p>${both?`<div class="chips" style="margin-top:12px">${Object.keys(o.sides).map(v=>`<button data-act="card" data-c="${c}" data-s="${v}" aria-pressed="${v===s}">Side ${v}${v===nextSide(c)?', next up':''}</button>`).join('')}</div>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft" style="margin-top:10px">${o.foot}</p>`:''}
   <div class="stk"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button><button class="alt" data-act="close">Close</button></div>`)
 }
 const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
@@ -275,7 +286,7 @@ const ACT={
     const x=steps()[play.i],sets=D().sets,q=sets[b.i]
     if(!q.done&&!q.r)return toast('Enter the reps first.')
     q.done=!q.done
-    if(x.lift.rest&&q.done&&sets.some(o=>!o.done)){tm={id:x.id,rest:1,rounds:[''],len:150,i:0};setPhase('work',150)}
+    if(x.lift.rest&&!q.warm&&q.done&&sets.some(o=>!o.done)){tm={id:x.id,rest:1,rounds:[''],len:150,i:0};setPhase('work',150)}
     redraw()
   },
   logall:()=>{
@@ -284,6 +295,21 @@ const ACT={
     sets.forEach(q=>q.done=true);redraw()
   },
   addset:()=>{const sets=D().sets,{w,r}=sets.at(-1);sets.push({w,r});redraw()},
+  addwarm:()=>{
+    const sets=D().sets,n=sets.filter(q=>q.warm).length
+    sets.splice(n,0,warmupSet(sets,steps()[play.i].lift));redraw()
+  },
+  // Marking a planned set as a warm-up adds a working set, so the card's number of working sets still stands.
+  warm:b=>{
+    const d=D(),x=steps()[play.i],q=d.sets[b.i]
+    if(q.warm)delete q.warm
+    else{
+      q.warm=true
+      if(working(d.sets).length<x.lift.sets)d.sets.push({w:d.sets.at(-1).w,r:d.sets.at(-1).r})
+    }
+    d.sets=[...d.sets.filter(o=>o.warm),...working(d.sets)]
+    redraw()
+  },
   dropset:()=>{D().sets.pop();redraw()},
   tgo:()=>{if(tm.phase==='done'){tm.i=0;setPhase('ready',5)}else if(tm.run)tm.run=false;else if(tm.left===tm.len&&tm.i===0&&tm.len<=60)setPhase('ready',5);else setPhase(tm.phase,tm.left);paintTimer()},
   treset:()=>{tm=null;renderStep()},
@@ -301,7 +327,7 @@ const ACT={
 function doneData(data){
   const out={}
   for(const[id,d]of Object.entries(data))if(hasWork(d))
-    out[id]=d.sets?.[0]&&typeof d.sets[0]==='object'?{...d,sets:d.sets.filter(q=>q.done).map(({w,r})=>({w,r}))}:d
+    out[id]=d.sets?.[0]&&typeof d.sets[0]==='object'?{...d,sets:d.sets.filter(q=>q.done).map(({w,r,warm})=>warm?{w,r,warm}:{w,r})}:d
   return out
 }
 function finish(min){

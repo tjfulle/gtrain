@@ -132,12 +132,12 @@ th.n,td.n{padding-right:24px}
 /* Set table */
 .rows small{display:block;color:var(--soft);font-size:14px;line-height:1.3}
 .sets{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 14px}
-.setrow{display:grid;grid-template-columns:26px 1fr 78px 62px 48px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-.noreps .setrow{grid-template-columns:26px 1fr 78px 48px}
+.setrow{display:grid;grid-template-columns:36px 1fr 78px 62px 48px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.noreps .setrow{grid-template-columns:36px 1fr 78px 48px}
 .setrow.head{color:var(--soft);font-size:13px;padding:6px 0;text-align:center}.setrow.head span:nth-child(-n+2){text-align:left}
 .setrow input{width:100%;min-height:48px;text-align:center;font-size:19px;font-weight:600;border:0;border-radius:10px;background:var(--fill);padding:4px}
-.setrow button{min-height:48px;padding:0;border:1.5px solid var(--line);color:var(--soft);font-weight:700;font-size:18px}
-.setrow.done input{background:var(--tint)}.setrow.done button{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.setrow .tickset{min-height:48px;padding:0;border:1.5px solid var(--line);color:var(--soft);font-weight:700;font-size:18px}
+.setrow.done input{background:var(--tint)}.setrow.done .tickset{background:var(--accent);border-color:var(--accent);color:var(--on)}
 .setbtns{display:flex;justify-content:space-between}.setbtns button{color:var(--accent);font-weight:500;padding-inline:4px}
 .timer.rest{position:sticky;bottom:8px;display:flex;align-items:center;gap:14px;padding:10px 16px;text-align:left}
 .timer.rest .lab{flex:1;font-size:16px;min-height:0}.timer.rest output{font-size:28px;letter-spacing:0}.timer.rest button{font-weight:600}
@@ -148,3 +148,5 @@ th.n,td.n{padding-right:24px}
 #play footer .go:only-child{flex:1}#play footer .go{padding-inline:10px}
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.sides button{border:1px solid var(--line);color:var(--soft);font-size:14px;line-height:1.3;text-align:left;padding:8px 12px}.sides b{display:block;font-size:16px}
 .sides [aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--ink)}
+.setno{min-height:40px;padding:0;border:1px solid var(--line);font-weight:600}.setrow.warm .setno{background:var(--tint);color:var(--accent);border-color:var(--tint)}.setrow.warm input{font-weight:400}
+.hint{font-size:14px;margin-top:-8px}

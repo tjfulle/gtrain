@@ -40,7 +40,11 @@ Code changes show up the second time the app is opened. Database changes show up
 
 ## How it suggests a card
 
-It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. It suggests the side, A or B, that wasn't done last. Either can be chosen on the card. The week starts Monday.
+It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. Within a card it suggests the version (A, B and so on) done longest ago. Any version can be chosen on the card. The week starts Monday.
+
+## Warm-up sets
+
+Sets marked as warm-ups are saved with `warm: true`. They are left out of charts, bests and the add-weight rule, which needs every working set on the card at the top of its range.
 
 ## Time
 
