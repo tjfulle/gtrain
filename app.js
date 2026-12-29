@@ -1,7 +1,7 @@
-import{CARDS,STACK,armCheckDue,armFeel,dayKey,db,easingIn,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,title,todayLog,todayPlan,week,weekStart,write}from'./db.js'
-import{$,chart,closeDialog,dialog,esc,metricPanel,settingsPanel,sharedActions,toast}from'./ui.js'
+import{CARDS,STACK,armCheckDue,armFeel,dayKey,db,describe,easingIn,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,tally,title,todayLog,todayPlan,week,weekStart,write}from'./db.js'
+import{$,chart,closeDialog,dialog,esc,keepUpdated,metricPanel,settingsPanel,sharedActions,toast}from'./ui.js'
 import{art,icon}from'./art.js'
-import{RANGE,connect,pastInput,drafts,feelButtons,hasWork,playerActions,playerInput,playing,usual,wakeAudio}from'./player.js'
+import{RANGE,connect,drafts,feelButtons,hasWork,playerActions,playerInput,playing,usual,wakeAudio}from'./player.js'
 
 // ---------- Main views ----------
 const stepRows=(c,s,full)=>`<ol class="rows">${movements(c,s).map((x,i)=>{
@@ -28,15 +28,30 @@ function hero(){
   <button class="go" data-act="start" data-c="${c}" data-s="${s}" ${date?`data-date="${date}"`:''}>${going?'Resume workout':'Start workout'}</button>
   <button class="quiet" data-act="card" data-c="${c}" data-s="${s}">See what’s in it</button></section>${then.length?`<p class="soft then">Still to do today: ${then.join(' and ')}</p>`:''}`
 }
-const tiles=()=>`<div class="tiles">${Object.entries(CARDS).map(([c,o])=>{const did=todayLog().some(x=>x.c===c);return`<button data-act="card" data-c="${c}">${icon(o.icon)}<span>${o.name}</span>${did?`<i class="did" aria-label="done today">${icon('check')}</i>`:''}</button>`}).join('')}</div>`
-function weekStrip(){
-  const L=inWeek(log()),today=dayKey()
-  return`<ul class="strip">${Array.from({length:7},(_,i)=>{
-    const d=new Date(weekStart());d.setDate(d.getDate()+i)
-    const done=[...new Set(L.filter(s=>dayKey(new Date(s.ts))===dayKey(d)).map(s=>s.c))].filter(c=>CARDS[c])
-    return`<li class="${dayKey(d)===today?'today':''}" aria-label="${fmtDay(d)}: ${done.map(c=>CARDS[c].name).join(', ')||'nothing logged'}"><span>${'MTWTFSS'[i]}</span><div>${done.slice(0,6).map(c=>icon(CARDS[c].icon)).join('')}</div></li>`
-  }).join('')}</ul>`
+const tiles=(act='card',date=dayKey())=>`<div class="tiles">${Object.entries(CARDS).map(([c,o])=>{const did=onDay(date).some(x=>x.c===c);return`<button data-act="${act}" data-c="${c}" data-date="${date}">${icon(o.icon)}<span>${o.name}</span>${did?`<i class="did" aria-label="done">${icon('check')}</i>`:''}</button>`}).join('')}</div>`
+
+// ---------- The week, and what was done on one day ----------
+const onDay=date=>log().filter(s=>dayKey(new Date(s.ts))===date)
+let back=0
+function weekPanel(){
+  const L=inWeek(log(),back),today=dayKey(),first=new Date(weekStart(back))
+  const day=i=>{
+    const d=new Date(first);d.setDate(d.getDate()+i)
+    const date=dayKey(d),done=[...new Set(L.filter(s=>dayKey(new Date(s.ts))===date).map(s=>s.c))].filter(c=>CARDS[c])
+    return`<button data-act="day" data-date="${date}" ${date>today?'disabled':''} class="${date===today?'today':''}" aria-label="${fmtDay(d)}: ${done.map(c=>CARDS[c].name).join(', ')||'nothing logged'}"><span>${'MTWTFSS'[i]}<b>${d.getDate()}</b></span><div>${done.slice(0,6).map(c=>icon(CARDS[c].icon)).join('')}</div></button>`
+  }
+  return`<div class="weekhead"><h2>${back?'Week of '+first.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'This week'}</h2><button data-act="week" data-d="1" aria-label="Week before">‹</button><button data-act="week" data-d="-1" aria-label="Week after" ${back?'':'disabled'}>›</button></div>
+  <div class="strip">${Array.from({length:7},(_,i)=>day(i)).join('')}</div><p class="soft hint">Tap a day to see it or add a workout.</p>
+  <ul class="wk">${STACK.map(c=>{const n=tally(c,L);return`<li><span>${CARDS[c].name}</span><span class="track"><i style="width:${Math.min(100,100*n/goal(c))}%"></i></span><span>${n} of ${RANGE[c]||goal(c)}</span></li>`}).join('')}</ul>`
 }
+function daySheet(date){
+  const L=onDay(date),name=new Date(date+'T12:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
+  dialog(`<h1>${name}</h1><p class="soft">${L.length?`${L.length} workout${L.length===1?'':'s'}${minutes(L)?', '+fmtMin(minutes(L)):''}`:'Nothing logged.'}</p>
+  ${L.map(s=>`<section class="done"><div>${icon(CARDS[s.c]?.icon)}<h2>${esc(title(s.c,s.s))}</h2><span class="soft">${s.min?s.min+' min':''}</span></div>
+    <dl>${[...describe(s),...(s.cue?[['Cue',s.cue]]:[]),...(s.arm?[['Arm after',s.arm]]:[])].map(([n,t])=>`<dt>${esc(n)}</dt><dd>${esc(t)}</dd>`).join('')}</dl><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}">Delete</button></section>`).join('')}
+  <div class="stk foot"><button class="go" data-act="addto" data-date="${date}">Add a workout</button><button class="quiet" data-act="close">Close</button></div>`)
+}
+const addSheet=date=>dialog(`<h1>Add a workout</h1><p class="soft">${fmtDay(date+'T12:00')}</p>${tiles('mark',date)}<div class="stk"><button class="quiet" data-act="day" data-date="${date}">Back</button></div>`)
 
 const VIEWS={
 today(){
@@ -45,13 +60,12 @@ today(){
   ${armCheckDue()?`<section class="check-in"><h2>How’s your arm today?</h2><p class="soft">You threw hard recently, and soreness can show up late.</p>${feelButtons('morning')}</section>`:''}
   ${hero()}
   <section><h2>Or pick one</h2>${tiles()}</section>
-  <section><h2>This week</h2>${weekStrip()}${weekBars()}</section></div>`
+  <section>${weekPanel()}</section></div>`
 },
 progress(){
   const L=log(),thisWeek=inWeek(L),list=metrics().filter(m=>m.pts.length)
-  return`<div class="page"><h1>Progress</h1><p class="soft">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'} this week</p><section>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2><button class="alt" data-act="past">Add a past workout</button>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
+  return`<div class="page"><h1>Progress</h1><p class="soft">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'} this week</p><section>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><button data-act="day" data-date="${dayKey(new Date(s.ts))}">${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
 }}
-const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c);return`<li><span>${CARDS[c].name}</span><span class="track"><i style="width:${Math.min(100,100*n/goal(c))}%"></i></span><span>${n} of ${RANGE[c]||goal(c)}</span></li>`}).join('')}</ul>`
 let metric=read('gt-metric',''),shown=20
 function drawChart(){
   const list=metrics().filter(m=>m.pts.length)
@@ -85,7 +99,10 @@ const ACT={
   armgood:()=>{saveArm('good');closeDialog();render()},
   morning:b=>{saveArm(b.v);render()},
   more:()=>{shown+=40;render()},
-  del:b=>{const v=db[b.k];put(b.k,null);render();toast('Deleted.',()=>{put(b.k,v);render()})}
+  week:b=>{back+=+b.d;render()},
+  day:b=>daySheet(b.date),
+  addto:b=>addSheet(b.date),
+  del:b=>{const v=db[b.k];put(b.k,null);closeDialog();render();toast('Deleted.',()=>{put(b.k,v);render()})}
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
@@ -93,8 +110,8 @@ document.addEventListener('click',e=>{
   wakeAudio();ACT[b.dataset.act](b.dataset)
 })
 document.addEventListener('input',e=>{if(playing())playerInput(e.target)})
-document.addEventListener('change',e=>{pastInput(e.target);if(e.target.id==='metric'){metric=e.target.value;write('gt-metric',metric);render()}})
-connect(render,b=>cardDialog(b.c,b.s||undefined))
+document.addEventListener('change',e=>{if(e.target.id==='metric'){metric=e.target.value;write('gt-metric',metric);render()}})
+connect(render,b=>cardDialog(b.c,b.s||undefined),daySheet)
 onSync(()=>{if(!playing()&&!$('#dlg').open)render()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;runSync();if(!playing())render()})
 addEventListener('hashchange',()=>{if(!playing()){render();$('#view').scrollTop=0}})
@@ -105,5 +122,5 @@ $('.tabs').innerHTML=[['today','sun','Today'],['progress','chart','Progress']].m
 showTheme();render()
 runSync()
 addEventListener('online',runSync)
-navigator.serviceWorker?.register('sw.js')
+keepUpdated('sw.js',()=>playing()||$('#dlg').open)
 navigator.storage?.persist?.()

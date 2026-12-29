@@ -102,3 +102,13 @@ export const sharedActions=refresh=>({
     catch{toast('That isn’t a backup from this app. Paste the whole text.')}
   }
 })
+
+// Look for an update whenever the app is opened, and load it unless he is in the middle of something.
+export function keepUpdated(path,busy){
+  const sw=navigator.serviceWorker
+  if(!sw)return
+  const check=()=>sw.ready.then(r=>r.active.postMessage('check'))
+  sw.addEventListener('message',e=>{if(e.data==='updated'&&!busy())location.reload()})
+  sw.register(path).then(check)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})
+}

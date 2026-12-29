@@ -12,9 +12,9 @@ const saveDraft=()=>write('gt-drafts',drafts)
 const draftKey=(c,s,date)=>c+s+(date?'@'+date:'')
 export const RANGE={throwing:'5–7',hitting:'5–7'}
 
-let play=null,wake=null,onLeave=()=>{},onHold=()=>{}
+let play=null,wake=null,onLeave=()=>{},onHold=()=>{},onSaved=()=>{}
 export const playing=()=>!!play
-export const connect=(leaving,hold)=>{onLeave=leaving;onHold=hold}
+export const connect=(leaving,hold,saved)=>{onLeave=leaving;onHold=hold;onSaved=saved}
 const steps=()=>movements(play.c,play.s)
 const move=n=>{const x=steps()[n];return{x,d:play.data[x.id]??={}}}
 const keepAwake=()=>navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})
@@ -313,19 +313,18 @@ function endSheet(){
   ending={c,s,date,live:true,timed,min:timed?ran:undefined,data:doneData(play.data)}
   drawEnd()
 }
-// Logs a workout already done, today or on an earlier day.
-export function pastSheet(c='',s=''){
-  ending={c,s,date:dayKey(),data:{}}
+// Logs a workout already done: today, or on the date given.
+export function pastSheet(c,s,date){
+  ending={...(ending?.c===c&&!ending.live?ending:{}),c,s,date,live:false,timed:false}
   drawEnd()
 }
 function drawEnd(){
-  const{c,s,date,live,min,timed,arm}=ending,needsArm=live&&CARDS[c].arm&&!arm
-  const pick=()=>`<label class="cue" for="past-card">Workout<select id="past-card" class="field"><option value="">Choose one</option>${Object.entries(CARDS).flatMap(([k,o])=>Object.keys(o.sides).map(q=>`<option value="${k}.${q}" ${k===c&&q===s?'selected':''}>${title(k,q)}</option>`)).join('')}</select></label>
-  <label class="cue" for="past-date">Date<input type="date" id="past-date" class="field" value="${date}" max="${dayKey()}"></label>`
-  dialog(`${live?`<h1>Workout done</h1><p class="soft">${title(c,s)}${date?', '+fmtDate(date):''}</p>${summary()}`:`<h1>Log a workout</h1><div class="stk">${pick()}</div>`}
-  ${timed?'':`<section><h2>How long did it take?</h2><div class="chips">${[5,10,15,20,30,45,60,90].map(m=>`<button data-act="minutes" data-v="${m}" aria-pressed="${m===min}">${m}</button>`).join('')}</div></section>`}
-  ${CARDS[c]?.arm?`<section><h2>How ${live&&!date?'does':'did'} your arm feel${live&&!date?'':' after'}?</h2>${feelButtons('feel',arm)}</section>`:''}
-  <div class="stk"><button class="go" data-act="save" ${!c||needsArm?'disabled':''}>${live?'Done':'Save it'}</button>${!live&&c&&!CARDS[c].list?'<button class="alt" data-act="details">Add weights and drills first</button>':''}<button class="quiet" data-act="close">${live?'Go back to this workout':'Cancel'}</button></div>`)
+  const{c,s,date,live,min,timed,arm}=ending,sides=Object.keys(CARDS[c].sides),now=live&&!date
+  dialog(`<h1>${live?'Workout done':title(c,s)}</h1><p class="soft">${[live&&title(c,s),date&&fmtDate(date)].filter(Boolean).join(', ')}</p>${live?summary():''}
+  ${!live&&sides.length>1?`<section><h2>Which one?</h2><div class="chips">${sides.map(k=>`<button data-act="version" data-s="${k}" aria-pressed="${k===s}">${title(c,k)}</button>`).join('')}</div></section>`:''}
+  ${timed?'':`<section><h2>How many minutes?</h2><div class="chips">${[5,10,15,20,30,45,60,90].map(m=>`<button data-act="minutes" data-v="${m}" aria-pressed="${m===min}">${m}</button>`).join('')}</div></section>`}
+  ${CARDS[c].arm?`<section><h2>How ${now?'does your arm feel':'did your arm feel after'}?</h2>${feelButtons('feel',arm)}</section>`:''}
+  <div class="stk"><button class="go" data-act="save" ${live&&CARDS[c].arm&&!arm?'disabled':''}>${live?'Done':'Save'}</button>${live||CARDS[c].list?'':'<button class="alt" data-act="details">Add weights and drills</button>'}<button class="quiet" data-act="close">${live?'Go back to this workout':'Cancel'}</button></div>`)
 }
 function summary(){
   const{c,s,date,min,data}=ending,sets=Object.values(data).flatMap(d=>d.sets||[]),lifted=sets.reduce((t,q)=>t+(q.w||0)*(q.r||1),0)
@@ -337,14 +336,14 @@ function summary(){
 }
 function save(){
   const{c,s,date,live,min,arm}=ending,past=date&&date!==dayKey()
-  if(date>dayKey())return toast('Pick today or an earlier day.')
   // Marking today's workout done also saves what was already checked off in it.
   const dk=draftKey(c,s,live||past?date:''),p=drafts[dk],k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)
   if(p)stopClock(p)
   put(k,{ts:past?+new Date(date+'T'+new Date().toTimeString().slice(0,8)):Date.now(),c,s,min,arm,cue:p?.cue.trim()||'',data:doneData(p?.data||{})})
-  delete drafts[dk];saveDraft();closeDialog()
+  delete drafts[dk];saveDraft();closeDialog();ending=null
   if(live){location.hash='today';leave();$('#view').scrollTop=0}else onLeave()
-  toast(`${title(c,s)} saved${past?' for '+fmtDate(date):''}.`,()=>{put(k,null);if(p){drafts[dk]=p;saveDraft()}onLeave()})
+  if(date)return onSaved(date)
+  toast(`${title(c,s)} saved.`,()=>{put(k,null);if(p){drafts[dk]=p;saveDraft()}onLeave()})
 }
 
 export const playerActions={
@@ -357,12 +356,9 @@ export const playerActions={
   },
   // A tired, sore or painful arm goes back to the card, which says what to do about it.
   beforethrow:b=>{saveArm(b.v);closeDialog();onLeave();armFeel()?onHold(asked.card):asked.begin()},
-  mark:b=>pastSheet(b.c,b.s),
-  past:()=>pastSheet(),
-  details:()=>{
-    if(ending.date>dayKey())return toast('Pick today or an earlier day.')
-    start(ending.c,ending.s,undefined,ending.date)
-  },
+  mark:b=>pastSheet(b.c,b.s??Object.keys(CARDS[b.c].sides)[0],b.date),
+  version:b=>{ending.s=b.s;drawEnd()},
+  details:()=>start(ending.c,ending.s,undefined,ending.date||dayKey()),
   finish:endSheet,
   minutes:b=>{ending.min=+b.v;drawEnd()},
   feel:b=>{ending.arm=b.v;drawEnd()},
@@ -423,11 +419,6 @@ export const playerActions={
   note:b=>noteDialog(move(b.n).x,redraw)
 }
 let asked
-export function pastInput(el){
-  if(el.id==='past-card'){[ending.c,ending.s='']=el.value.split('.');drawEnd()}
-  // No redraw: that would close the phone's date picker.
-  if(el.id==='past-date')ending.date=el.value||dayKey()
-}
 export function playerInput(el){
   if(el.id==='cue'){play.cue=el.value;saveDraft()}
   if(el.dataset.set)editSet(el)

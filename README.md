@@ -37,7 +37,7 @@ Add or hide exercises and movements in admin. The athlete can also add an exerci
 
 `cards.js` holds the starting deck, weekly goals and card order. A movement's history is filed under its `id`, which defaults to its name. To rename one there, add its old id: `{n:'Bench', id:'chest-press', ...}`.
 
-Code changes show up the second time the app is opened. Database changes show up as soon as it syncs.
+Code changes load when the app is opened, unless a workout is in progress. Database changes show up as soon as it syncs.
 
 ## What it suggests
 

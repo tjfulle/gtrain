@@ -1,5 +1,5 @@
 import{CARDS,STACK,armChecks,armFeel,db,dayKey,describe,exercises,fmtDay,fmtMin,goal,inWeek,listKind,log,metrics,minutes,movements,onSync,put,read,runSync,saveExercise,setsText,slug,sync,tally,title,weekStart,write}from'./db.js'
-import{$,chart,closeDialog,dialog,esc,exerciseDialog,field,metricPanel,noteDialog,settingsPanel,sharedActions,toast}from'./ui.js'
+import{$,chart,closeDialog,dialog,esc,exerciseDialog,field,keepUpdated,metricPanel,noteDialog,settingsPanel,sharedActions,toast}from'./ui.js'
 
 let metric=read('gt-metric',''),filter='',shown=40,card='strength.A',back=0
 const WEEKS=12
@@ -92,7 +92,7 @@ function saveMovement(){
 // Moves a time to another day, keeping the time of day.
 const onDay=(ts,date)=>+new Date(date+'T'+new Date(ts).toTimeString().slice(0,8))
 function newSession(){
-  dialog(`<h2>Add a workout</h2><p class="soft">To add weights and drills, use the athlete app: Progress, Add a past workout.</p><div class="stk"><label class="cue" for="scard">Workout<select id="scard">${Object.entries(CARDS).flatMap(([c,o])=>Object.keys(o.sides).map(q=>`<option value="${c}.${q}">${title(c,q)}</option>`)).join('')}</select></label>${field('sdate','Date',dayKey(),`type="date" max="${dayKey()}"`)}${field('smin','Minutes, optional','','inputmode="numeric"')}<button class="go" data-act="savesession">Save</button><button class="alt" data-act="close">Cancel</button></div>`)
+  dialog(`<h2>Add a workout</h2><p class="soft">To add weights and drills, use the athlete app: tap the day under This week.</p><div class="stk"><label class="cue" for="scard">Workout<select id="scard">${Object.entries(CARDS).flatMap(([c,o])=>Object.keys(o.sides).map(q=>`<option value="${c}.${q}">${title(c,q)}</option>`)).join('')}</select></label>${field('sdate','Date',dayKey(),`type="date" max="${dayKey()}"`)}${field('smin','Minutes, optional','','inputmode="numeric"')}<button class="go" data-act="savesession">Save</button><button class="alt" data-act="close">Cancel</button></div>`)
 }
 function saveSession(){
   const[c,s]=$('#scard').value.split('.'),date=$('#sdate').value,v=$('#smin').value.trim(),min=Math.round(+v)
@@ -138,12 +138,13 @@ document.addEventListener('change',e=>{
   if(e.target.id==='mtype')document.querySelectorAll('[data-for]').forEach(q=>q.hidden=!q.dataset.for.split(' ').includes(v))
 })
 // Hold the redraw while a session is open for reading or a field is in use.
+const busy=()=>$('#dlg').open||$('details[open]')||document.activeElement?.matches('input,textarea,select')
 onSync(()=>{
-  const busy=$('#dlg').open||$('details[open]')||document.activeElement?.matches('input,textarea,select')
-  busy?showStatus():render()
+  busy()?showStatus():render()
 })
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)runSync()})
 addEventListener('hashchange',()=>{render();scrollTo(0,0)})
 addEventListener('online',runSync)
 addEventListener('resize',drawChart)
 render();runSync()
+keepUpdated('../sw.js',busy)
