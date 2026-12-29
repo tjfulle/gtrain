@@ -18,8 +18,8 @@ athlete(){
 },
 log(){
   const L=log().reverse().filter(s=>!filter||s.c===filter)
-  return`<h1>Log</h1><section class="panel"><label class="cue" for="filter">Card<select id="filter"><option value="">All cards</option>${Object.entries(CARDS).map(([c,o])=>`<option value="${c}" ${c===filter?'selected':''}>${o.name}</option>`).join('')}</select></label>
-  ${L.slice(0,shown).map(s=>`<details><summary>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${+s.min} min`:''}</small></summary><label class="mins">Minutes<input data-min="${s.k}" id="min-${s.k}" class="field" inputmode="numeric" value="${+s.min||''}"></label><dl>${s.arm?`<dt>Arm after</dt><dd>${esc(s.arm)}</dd>`:''}${s.cue?`<dt>Cue</dt><dd>${esc(s.cue)}</dd>`:''}${describe(s).map(([n,t])=>`<dt>${esc(n)}</dt><dd>${esc(t)}</dd>`).join('')||'<dt>Marked done</dt><dd>No details logged</dd>'}</dl><button class="alt" data-act="del" data-k="${s.k}" style="margin-bottom:12px">Delete session</button></details>`).join('')||'<p class="soft" style="margin-top:16px">No sessions.</p>'}
+  return`<h1>Log</h1><section class="panel"><label class="cue" for="filter">Card<select id="filter"><option value="">All cards</option>${Object.entries(CARDS).map(([c,o])=>`<option value="${c}" ${c===filter?'selected':''}>${o.name}</option>`).join('')}</select></label><button class="alt" data-act="newsession" style="margin-top:12px">Add a workout</button>
+  ${L.slice(0,shown).map(s=>`<details><summary>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${+s.min} min`:''}</small></summary><label class="mins">Minutes<input data-min="${s.k}" id="min-${s.k}" class="field" inputmode="numeric" value="${+s.min||''}"></label><label class="mins">Date<input type="date" data-date="${s.k}" id="date-${s.k}" class="field" value="${dayKey(new Date(s.ts))}" max="${dayKey()}"></label><dl>${s.arm?`<dt>Arm after</dt><dd>${esc(s.arm)}</dd>`:''}${s.cue?`<dt>Cue</dt><dd>${esc(s.cue)}</dd>`:''}${describe(s).map(([n,t])=>`<dt>${esc(n)}</dt><dd>${esc(t)}</dd>`).join('')||'<dt>Marked done</dt><dd>No details logged</dd>'}</dl><button class="alt" data-act="del" data-k="${s.k}" style="margin-bottom:12px">Delete session</button></details>`).join('')||'<p class="soft" style="margin-top:16px">No sessions.</p>'}
   ${L.length>shown?'<button class="alt" data-act="more" style="margin-top:14px">Show more</button>':''}</section>`
 },
 exercises(){
@@ -89,7 +89,21 @@ function saveMovement(){
   closeDialog();render();toast(n+' added.')
 }
 
+// Moves a time to another day, keeping the time of day.
+const onDay=(ts,date)=>+new Date(date+'T'+new Date(ts).toTimeString().slice(0,8))
+function newSession(){
+  dialog(`<h2>Add a workout</h2><p class="soft">To add weights and drills, use the athlete app: Progress, Add a past workout.</p><div class="stk"><label class="cue" for="scard">Workout<select id="scard">${Object.entries(CARDS).flatMap(([c,o])=>Object.keys(o.sides).map(q=>`<option value="${c}.${q}">${title(c,q)}</option>`)).join('')}</select></label>${field('sdate','Date',dayKey(),`type="date" max="${dayKey()}"`)}${field('smin','Minutes, optional','','inputmode="numeric"')}<button class="go" data-act="savesession">Save</button><button class="alt" data-act="close">Cancel</button></div>`)
+}
+function saveSession(){
+  const[c,s]=$('#scard').value.split('.'),date=$('#sdate').value,v=$('#smin').value.trim(),min=Math.round(+v)
+  if(!date||date>dayKey())return toast('Pick today or an earlier day.')
+  if(v&&!(min>=1&&min<=600))return toast('Minutes should be 1 to 600.')
+  put('s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),{ts:onDay(Date.now(),date),c,s,cue:'',data:{},...(v?{min}:{})})
+  closeDialog();render();toast(`${title(c,s)} added.`)
+}
+
 const ACT={
+  newsession:newSession,savesession:saveSession,
   ...sharedActions(render),
   week:b=>{back=b.b!==undefined?+b.b:Math.max(0,back+ +b.d);render();if(b.b!==undefined)scrollTo(0,0)},
   note:b=>noteDialog(move(b.id),render),
@@ -112,6 +126,11 @@ document.addEventListener('change',e=>{
     const k=e.target.dataset.min,n=Math.round(+v),{min,...rest}=db[k]
     if(v&&!(n>=1&&n<=600)){e.target.value=min||'';return toast('Minutes should be 1 to 600.')}
     put(k,v?{...rest,min:n}:rest);toast('Time saved.')
+  }
+  if(e.target.dataset.date){
+    const k=e.target.dataset.date,s=db[k]
+    if(!v||v>dayKey()){e.target.value=dayKey(new Date(s.ts));return toast('Pick today or an earlier day.')}
+    put(k,{...s,ts:onDay(s.ts,v)});toast('Date saved.')
   }
   if(e.target.id==='metric'){metric=v;write('gt-metric',v);render()}
   if(e.target.id==='filter'){filter=v;render()}

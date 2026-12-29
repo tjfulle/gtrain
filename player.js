@@ -1,13 +1,15 @@
 // A workout in progress: one page, one card per movement, one button at the bottom.
-import{CARDS,armCheckDue,armFeel,countBest,dayKey,db,easingIn,entries,exercises,goal,inWeek,lastLift,log,movements,put,read,saveArm,setsText,tally,title,topRange,working,write}from'./db.js'
+import{CARDS,armCheckDue,armFeel,countBest,dayKey,db,easingIn,entries,exercises,fmtDay,goal,inWeek,lastLift,log,movements,put,read,saveArm,setsText,tally,title,topRange,working,write}from'./db.js'
 import{VIDEOS}from'./cards.js'
 import{$,closeDialog,dialog,esc,exerciseDialog,noteDialog,noteText,toast}from'./ui.js'
 import{icon}from'./art.js'
 
-// Unfinished workouts are kept per card and version, for the same day only.
+// Unfinished workouts are kept per card and version until the day ends.
+// One being filled in for an earlier day has a date and no clock.
 export const drafts=read('gt-drafts',{})
 for(const k in drafts)if(!CARDS[drafts[k].c]?.sides[drafts[k].s]||dayKey(new Date(drafts[k].start))!==dayKey())delete drafts[k]
 const saveDraft=()=>write('gt-drafts',drafts)
+const draftKey=(c,s,date)=>c+s+(date?'@'+date:'')
 export const RANGE={throwing:'5–7',hitting:'5–7'}
 
 let play=null,wake=null,onLeave=()=>{},onHold=()=>{}
@@ -16,10 +18,12 @@ export const connect=(leaving,hold)=>{onLeave=leaving;onHold=hold}
 const steps=()=>movements(play.c,play.s)
 const move=n=>{const x=steps()[n];return{x,d:play.data[x.id]??={}}}
 const keepAwake=()=>navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})
-export function start(c,s,i){
-  for(const k in drafts)if(k!==c+s)stopClock(drafts[k])
-  play=drafts[c+s]??={c,s,i:0,start:Date.now(),elapsed:0,since:null,cue:'',data:{},auto:!!CARDS[c].auto}
-  play.since??=Date.now();tm=null
+export function start(c,s,i,date){
+  const key=draftKey(c,s,date)
+  for(const k in drafts)if(k!==key)stopClock(drafts[k])
+  play=drafts[key]??={c,s,date,i:0,start:Date.now(),elapsed:0,since:null,cue:'',data:{},auto:!!CARDS[c].auto}
+  if(!date)play.since??=Date.now()
+  tm=null
   play.i=i!==undefined?+i:Math.max(0,steps().findIndex((_,n)=>pending(n)))
   saveDraft();closeDialog()
   $('#toast').hidden=true;$('#play').hidden=false;$('#app').inert=true
@@ -34,7 +38,7 @@ function leave(){
 const elapsed=p=>p.elapsed+(p.since?Date.now()-p.since:0)
 function stopClock(p){p.elapsed=elapsed(p);p.since=null}
 const clockText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
-const paintClock=()=>{if(play)$('#clock').textContent=clockText(Math.floor(elapsed(play)/1000))}
+const paintClock=()=>{if(play&&!play.date)$('#clock').textContent=clockText(Math.floor(elapsed(play)/1000))}
 setInterval(paintClock,1000)
 
 // ---------- What is left ----------
@@ -70,7 +74,7 @@ function advance(){
 // ---------- The page ----------
 function render(){
   const{c,s}=play,o=CARDS[c],lastCue=log().filter(q=>q.c===c&&q.cue).at(-1)?.cue
-  $('#play header').innerHTML=`<div><button data-act="leave">‹ Home</button><button class="clock" data-act="pause" aria-label="${play.since?'Pause':'Resume'} the clock"><b id="clock"></b><small>${play.since?title(c,s):'Paused'}</small></button><button data-act="finish">Finish</button></div>`
+  $('#play header').innerHTML=`<div><button data-act="leave">‹ Home</button>${play.date?`<div class="clock"><b>${fmtDate(play.date)}</b><small>${title(c,s)}</small></div>`:`<button class="clock" data-act="pause" aria-label="${play.since?'Pause':'Resume'} the clock"><b id="clock"></b><small>${play.since?title(c,s):'Paused'}</small></button>`}<button data-act="finish">Finish</button></div>`
   $('#step').innerHTML=`<div>${easingIn(c)?`<p class="tip">${easingIn(c)}</p>`:''}
   ${o.cue?`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(lastCue?'Last time: '+lastCue:'One thing to think about')}"></label>`:''}
   ${o.list?readList():steps().map((_,n)=>card(n)).join('')}
@@ -299,53 +303,73 @@ function newBests(c,s,data){
 }
 const FEELS=[['good','Good'],['tired','Tired'],['sore','Sore'],['pain','Pain']]
 export const feelButtons=(act,on)=>`<div class="four">${FEELS.map(([v,l])=>`<button data-act="${act}" data-v="${v}" aria-pressed="${v===on}">${l}</button>`).join('')}</div>`
+const fmtDate=date=>fmtDay(date+'T12:00')
 let ending
-// One sheet ends every workout, whether it was run in the app or marked done afterward.
-export function endSheet(c,s,live){
-  const p=live?play:drafts[c+s],ran=p?Math.round(elapsed(p)/60000):0
+// Ends the workout in progress.
+function endSheet(){
+  const{c,s,date}=play,ran=Math.round(elapsed(play)/60000)
   // Under a minute means it wasn't timed. Over two hours, it was probably left open.
-  const timed=live&&ran>=1&&ran<=120
-  ending={c,s,live,p,min:timed?ran:undefined,timed,arm:undefined,data:doneData(p?.data||{})}
+  const timed=!date&&ran>=1&&ran<=120
+  ending={c,s,date,live:true,timed,min:timed?ran:undefined,data:doneData(play.data)}
+  drawEnd()
+}
+// Logs a workout already done, today or on an earlier day.
+export function pastSheet(c='',s=''){
+  ending={c,s,date:dayKey(),data:{}}
   drawEnd()
 }
 function drawEnd(){
-  const{c,s,live,min,timed,arm,data}=ending,sets=Object.values(data).flatMap(d=>d.sets||[]),lifted=sets.reduce((t,q)=>t+(q.w||0)*(q.r||1),0)
-  const total=movements(c,s).length,did=movements(c,s).filter(x=>data[x.id]).length,wins=newBests(c,s,data)
-  const week=tally(c,[...inWeek(log()),{c,s,ts:Date.now()}])
-  const facts=[...(min?[[min,min===1?'minute':'minutes']]:[]),...(CARDS[c].list||!did?[]:lifted?[[sets.length,'sets'],[lifted.toLocaleString(),'pounds lifted']]:[[`${did} of ${total}`,'drills']]),...(goal(c)?[[`${week} of ${RANGE[c]||goal(c)}`,'this week']]:[])].slice(0,3)
-  dialog(`<h1>${live?'Workout done':title(c,s)}</h1>${live?`<p class="soft">${title(c,s)}</p>`:''}<div class="facts">${facts.map(([n,l])=>`<div><b>${n}</b>${l}</div>`).join('')}</div>
-  ${wins.length?`<section><h2>New marks</h2><ul class="wins">${wins.map(w=>`<li>${icon('check')}${esc(w)}</li>`).join('')}</ul></section>`:''}
+  const{c,s,date,live,min,timed,arm}=ending,needsArm=live&&CARDS[c].arm&&!arm
+  const pick=()=>`<label class="cue" for="past-card">Workout<select id="past-card" class="field"><option value="">Choose one</option>${Object.entries(CARDS).flatMap(([k,o])=>Object.keys(o.sides).map(q=>`<option value="${k}.${q}" ${k===c&&q===s?'selected':''}>${title(k,q)}</option>`)).join('')}</select></label>
+  <label class="cue" for="past-date">Date<input type="date" id="past-date" class="field" value="${date}" max="${dayKey()}"></label>`
+  dialog(`${live?`<h1>Workout done</h1><p class="soft">${title(c,s)}${date?', '+fmtDate(date):''}</p>${summary()}`:`<h1>Log a workout</h1><div class="stk">${pick()}</div>`}
   ${timed?'':`<section><h2>How long did it take?</h2><div class="chips">${[5,10,15,20,30,45,60,90].map(m=>`<button data-act="minutes" data-v="${m}" aria-pressed="${m===min}">${m}</button>`).join('')}</div></section>`}
-  ${CARDS[c].arm?`<section><h2>How does your arm feel?</h2>${feelButtons('feel',arm)}</section>`:''}
-  <div class="stk"><button class="go" data-act="save" ${CARDS[c].arm&&!arm?'disabled':''}>${live?'Done':'Save it'}</button><button class="quiet" data-act="close">${live?'Go back to this workout':'Cancel'}</button></div>`)
+  ${CARDS[c]?.arm?`<section><h2>How ${live&&!date?'does':'did'} your arm feel${live&&!date?'':' after'}?</h2>${feelButtons('feel',arm)}</section>`:''}
+  <div class="stk"><button class="go" data-act="save" ${!c||needsArm?'disabled':''}>${live?'Done':'Save it'}</button>${!live&&c&&!CARDS[c].list?'<button class="alt" data-act="details">Add weights and drills first</button>':''}<button class="quiet" data-act="close">${live?'Go back to this workout':'Cancel'}</button></div>`)
+}
+function summary(){
+  const{c,s,date,min,data}=ending,sets=Object.values(data).flatMap(d=>d.sets||[]),lifted=sets.reduce((t,q)=>t+(q.w||0)*(q.r||1),0)
+  const all=movements(c,s),did=all.filter(x=>data[x.id]).length,wins=date?[]:newBests(c,s,data)
+  const facts=[...(min?[[min,min===1?'minute':'minutes']]:[]),...(CARDS[c].list||!did?[]:lifted?[[sets.length,'sets'],[lifted.toLocaleString(),'pounds lifted']]:[[`${did} of ${all.length}`,'drills']])]
+  if(goal(c)&&!date)facts.push([`${tally(c,[...inWeek(log()),{c,s,ts:Date.now()}])} of ${RANGE[c]||goal(c)}`,'this week'])
+  return`<div class="facts">${facts.slice(0,3).map(([n,l])=>`<div><b>${n}</b>${l}</div>`).join('')}</div>
+  ${wins.length?`<section><h2>New marks</h2><ul class="wins">${wins.map(w=>`<li>${icon('check')}${esc(w)}</li>`).join('')}</ul></section>`:''}`
 }
 function save(){
-  const{c,s,live,p,min,arm,data}=ending,k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)
+  const{c,s,date,live,min,arm}=ending,past=date&&date!==dayKey()
+  if(date>dayKey())return toast('Pick today or an earlier day.')
+  // Marking today's workout done also saves what was already checked off in it.
+  const dk=draftKey(c,s,live||past?date:''),p=drafts[dk],k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)
   if(p)stopClock(p)
-  put(k,{ts:Date.now(),c,s,min,arm,cue:p?.cue.trim()||'',data})
-  delete drafts[c+s];saveDraft();closeDialog()
-  if(live){location.hash='today';leave();scrollTo(0,0)}else onLeave()
-  toast(title(c,s)+' saved.',()=>{put(k,null);if(p){drafts[c+s]=p;saveDraft()}onLeave()})
+  put(k,{ts:past?+new Date(date+'T'+new Date().toTimeString().slice(0,8)):Date.now(),c,s,min,arm,cue:p?.cue.trim()||'',data:doneData(p?.data||{})})
+  delete drafts[dk];saveDraft();closeDialog()
+  if(live){location.hash='today';leave();$('#view').scrollTop=0}else onLeave()
+  toast(`${title(c,s)} saved${past?' for '+fmtDate(date):''}.`,()=>{put(k,null);if(p){drafts[dk]=p;saveDraft()}onLeave()})
 }
 
 export const playerActions={
   leave,
   start:b=>{
-    const begin=()=>start(b.c,b.s||'',CARDS[b.c].list?undefined:b.i)
-    if(!CARDS[b.c].arm||!armCheckDue()||drafts[b.c+(b.s||'')])return begin()
+    const begin=()=>start(b.c,b.s||'',CARDS[b.c].list?undefined:b.i,b.date)
+    if(b.date||!CARDS[b.c].arm||!armCheckDue()||drafts[b.c+(b.s||'')])return begin()
     asked={card:b,begin}
     dialog(`<h2>How does your arm feel?</h2><p class="soft">You threw hard recently, and soreness can show up late.</p>${feelButtons('beforethrow')}<div class="stk"><button class="quiet" data-act="close">Cancel</button></div>`)
   },
   // A tired, sore or painful arm goes back to the card, which says what to do about it.
   beforethrow:b=>{saveArm(b.v);closeDialog();onLeave();armFeel()?onHold(asked.card):asked.begin()},
-  mark:b=>endSheet(b.c,b.s||'',false),
-  finish:()=>endSheet(play.c,play.s,true),
+  mark:b=>pastSheet(b.c,b.s),
+  past:()=>pastSheet(),
+  details:()=>{
+    if(ending.date>dayKey())return toast('Pick today or an earlier day.')
+    start(ending.c,ending.s,undefined,ending.date)
+  },
+  finish:endSheet,
   minutes:b=>{ending.min=+b.v;drawEnd()},
   feel:b=>{ending.arm=b.v;drawEnd()},
   save,
   pause:()=>{play.since?stopClock(play):play.since=Date.now();redraw()},
   discard:()=>{
-    const p=play,k=p.c+p.s
+    const p=play,k=draftKey(p.c,p.s,p.date)
     delete drafts[k];saveDraft();leave()
     toast('Workout canceled.',()=>{drafts[k]=p;saveDraft();onLeave()})
   },
@@ -371,7 +395,7 @@ export const playerActions={
     const{x,d}=move(b.n),q=d.sets[b.i]
     if(!q.done&&!q.r)return toast('Enter the reps first.')
     q.done=!q.done;play.i=+b.n
-    if(x.lift.rest&&!q.warm&&q.done)startRest()
+    if(x.lift.rest&&!q.warm&&q.done&&!play.date)startRest()
     after()
   },
   logall:b=>{
@@ -399,6 +423,11 @@ export const playerActions={
   note:b=>noteDialog(move(b.n).x,redraw)
 }
 let asked
+export function pastInput(el){
+  if(el.id==='past-card'){[ending.c,ending.s='']=el.value.split('.');drawEnd()}
+  // No redraw: that would close the phone's date picker.
+  if(el.id==='past-date')ending.date=el.value||dayKey()
+}
 export function playerInput(el){
   if(el.id==='cue'){play.cue=el.value;saveDraft()}
   if(el.dataset.set)editSet(el)

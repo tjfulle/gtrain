@@ -1,7 +1,7 @@
 import{CARDS,STACK,armCheckDue,armFeel,dayKey,db,easingIn,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,title,todayLog,todayPlan,week,weekStart,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,metricPanel,settingsPanel,sharedActions,toast}from'./ui.js'
 import{art,icon}from'./art.js'
-import{RANGE,connect,drafts,feelButtons,hasWork,playerActions,playerInput,playing,usual,wakeAudio}from'./player.js'
+import{RANGE,connect,pastInput,drafts,feelButtons,hasWork,playerActions,playerInput,playing,usual,wakeAudio}from'./player.js'
 
 // ---------- Main views ----------
 const stepRows=(c,s,full)=>`<ol class="rows">${movements(c,s).map((x,i)=>{
@@ -12,8 +12,8 @@ const startLabel=(c,s)=>drafts[c+s]?'Resume workout':'Start workout'
 
 // The suggestion: a workout in progress, else the next one in today's plan.
 function upNext(){
-  const open=Object.values(drafts).filter(d=>d.elapsed||d.since).sort((a,b)=>b.start-a.start)[0]
-  if(open)return{c:open.c,s:open.s,going:true}
+  const open=Object.values(drafts).filter(d=>d.date||d.elapsed||d.since).sort((a,b)=>b.start-a.start)[0]
+  if(open)return{c:open.c,s:open.s,date:open.date,going:true}
   const c=todayPlan().find(p=>!p.done)?.c
   return c&&{c,s:nextSide(c)}
 }
@@ -23,9 +23,9 @@ const usualTime=(c,s)=>{const t=log().filter(q=>q.c===c&&q.s===s&&q.min).slice(-
 function hero(){
   const up=upNext()
   if(!up)return`<section class="hero"><div><h1>Done for today</h1><p>${todayLog().length} session${todayLog().length===1?'':'s'}, ${fmtMin(minutes(todayLog()))}</p></div>${art('done')}</section>`
-  const{c,s,going}=up,time=usualTime(c,s),then=todayPlan().filter(p=>!p.done&&p.c!==c).map(p=>CARDS[p.c].name.toLowerCase())
-  return`<section class="hero"><div><p>${going?'In progress':'Suggested'}</p><h1>${title(c,s)}</h1><p>${CARDS[c].sides[s].focus||CARDS[c].about}</p>${time?`<p>${time}</p>`:''}</div>${art(c,s)}
-  <button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button>
+  const{c,s,date,going}=up,time=usualTime(c,s),then=todayPlan().filter(p=>!p.done&&p.c!==c).map(p=>CARDS[p.c].name.toLowerCase())
+  return`<section class="hero"><div><p>${date?'Filling in '+fmtDay(date+'T12:00'):going?'In progress':'Suggested'}</p><h1>${title(c,s)}</h1><p>${CARDS[c].sides[s].focus||CARDS[c].about}</p>${time?`<p>${time}</p>`:''}</div>${art(c,s)}
+  <button class="go" data-act="start" data-c="${c}" data-s="${s}" ${date?`data-date="${date}"`:''}>${going?'Resume workout':'Start workout'}</button>
   <button class="quiet" data-act="card" data-c="${c}" data-s="${s}">See what’s in it</button></section>${then.length?`<p class="soft then">Still to do today: ${then.join(' and ')}</p>`:''}`
 }
 const tiles=()=>`<div class="tiles">${Object.entries(CARDS).map(([c,o])=>{const did=todayLog().some(x=>x.c===c);return`<button data-act="card" data-c="${c}">${icon(o.icon)}<span>${o.name}</span>${did?`<i class="did" aria-label="done today">${icon('check')}</i>`:''}</button>`}).join('')}</div>`
@@ -49,7 +49,7 @@ today(){
 },
 progress(){
   const L=log(),thisWeek=inWeek(L),list=metrics().filter(m=>m.pts.length)
-  return`<div class="page"><h1>Progress</h1><p class="soft">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'} this week</p><section>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
+  return`<div class="page"><h1>Progress</h1><p class="soft">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'} this week</p><section>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2><button class="alt" data-act="past">Add a past workout</button>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
 }}
 const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c);return`<li><span>${CARDS[c].name}</span><span class="track"><i style="width:${Math.min(100,100*n/goal(c))}%"></i></span><span>${n} of ${RANGE[c]||goal(c)}</span></li>`}).join('')}</ul>`
 let metric=read('gt-metric',''),shown=20
@@ -93,11 +93,11 @@ document.addEventListener('click',e=>{
   wakeAudio();ACT[b.dataset.act](b.dataset)
 })
 document.addEventListener('input',e=>{if(playing())playerInput(e.target)})
-document.addEventListener('change',e=>{if(e.target.id==='metric'){metric=e.target.value;write('gt-metric',metric);render()}})
+document.addEventListener('change',e=>{pastInput(e.target);if(e.target.id==='metric'){metric=e.target.value;write('gt-metric',metric);render()}})
 connect(render,b=>cardDialog(b.c,b.s||undefined))
 onSync(()=>{if(!playing()&&!$('#dlg').open)render()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;runSync();if(!playing())render()})
-addEventListener('hashchange',()=>{if(!playing()){render();scrollTo(0,0)}})
+addEventListener('hashchange',()=>{if(!playing()){render();$('#view').scrollTop=0}})
 let rw=innerWidth
 addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;drawChart()}})
 
