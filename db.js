@@ -139,10 +139,12 @@ const BASE_DAYS=4,HARD_PER_WEEK=2
 const isHard=s=>CARDS[s.c]?.sides[s.s]?.hard
 // Why a hard throwing day isn't suggested today, or '' if it is fine.
 export function holdHard(){
-  const L=log(),feel=armFeel(),last=L.filter(isHard).at(-1),base=[2,1].map(b=>tally('throwing',inWeek(L,b)))
+  const L=log(),feel=armFeel(),last=L.filter(isHard).at(-1)
+  // Weeks before the log began count as built: he was already throwing 4-6 days a week.
+  const began=L[0]?.ts??Date.now(),base=[2,1].filter(b=>weekStart(b-1)>began).map(b=>tally('throwing',inWeek(L,b)))
   if(feel==='pain')return'You logged arm pain. Stop throwing and tell your dad or coach.'
   if(feel)return`Your arm was ${feel} last time. Keep it easy.`
-  if(base.some(n=>n<BASE_DAYS))return`Build up first: ${BASE_DAYS} throwing days a week for two weeks. The last two weeks had ${base.join(' and ')}.`
+  if(base.some(n=>n<BASE_DAYS))return`Build back up first: ${BASE_DAYS} throwing days a week for two weeks. Logged lately: ${base.join(', then ')}.`
   if(last&&daysSince(last.ts)<2)return'You threw hard in the last day. Leave a day between.'
   if(inWeek(L).filter(isHard).length>=HARD_PER_WEEK)return`That’s ${HARD_PER_WEEK} hard throwing days this week. Keep the rest easy.`
   return''

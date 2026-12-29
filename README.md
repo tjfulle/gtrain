@@ -53,7 +53,7 @@ The week starts Monday.
 
 These are defaults, not medical advice. They live at the top of "Looking after the arm" in `db.js`. Versions marked `hard` involve game-speed throwing. One is suggested only when:
 
-- he threw at least 4 days in each of the last two weeks,
+- he threw at least 4 days in each of the last two weeks (weeks before the log began count, since he was already throwing 4-6 days),
 - there is a day since the last hard one, and fewer than 2 this week,
 - his arm wasn't tired or sore in the last three days.
 
