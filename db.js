@@ -8,13 +8,12 @@ import{syncDb}from'./sync.js'
 // m-<card>.<side>.<id>    movement added or hidden {c, s, id, n, d, type, sets, lo, hi, t, hidden}
 // n-<movement id>         coaching note
 // a-<time>                how the arm feels, asked outside a session {v, ts}
-// v-<id>                  a recorded message {who, when, file}
 // season
 export const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
 export const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
 export const db=read('gt-db',{})
 export const sync=read('gt-sync',null)||{repo:read('td-sync',{}).repo,token:read('td-sync',{}).token,dirty:{}}
-const VALID_KEY=/^([sxmnav]-[\w.-]+|season)$/
+const VALID_KEY=/^([sxmna]-[\w.-]+|season)$/
 
 let listener=()=>{},timer,running=false
 export const onSync=fn=>{listener=fn}

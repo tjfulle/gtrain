@@ -25,7 +25,6 @@ Each browser is connected once. On iPhone a home screen app keeps its own storag
 | `m-` | a movement added or hidden |
 | `n-` | a coaching note |
 | `season` | off-season or in-season |
-| `v-` | a recorded message: who, when it plays, and its file in `audio/` |
 | `a-` | how the arm feels, asked outside a workout |
 
 Each device works from its own copy and syncs when it has signal. Two devices can change different entries at the same time. If both change the same entry, the last to sync wins.
@@ -68,10 +67,6 @@ Sets marked as warm-ups are saved with `warm: true`. They are left out of charts
 
 The clock runs from Start workout to Finish workout, phone locked or not. Only Pause, or starting another workout, stops it. If a workout wasn't timed, or it ran over two hours, the app asks how long it took. Times can be corrected in the admin log.
 
-## Voices
-
-Admin has a Voices page for recording short messages from family and coaches. The audio goes to the private data repo, never this one. A phone downloads each message once and keeps it for offline use. One plays when a workout finishes, and before the first workout of the day, always the one heard longest ago. None plays if he just reported arm pain.
-
 ## Files
 
 | File | Does |
@@ -79,7 +74,6 @@ Admin has a Voices page for recording short messages from family and coaches. Th
 | `cards.js` | the starting deck |
 | `db.js` | storage, sync scheduling and every question asked of the log |
 | `art.js`, `body.js` | icons, pictures and the muscle map |
-| `voices.js` | recording, storing and playing messages |
 | `sync.js` | reads and writes `db.json` through the GitHub API |
 | `ui.js` | dialogs, charts and settings shared by both sites |
 | `app.js`, `admin.js` | the two sites |

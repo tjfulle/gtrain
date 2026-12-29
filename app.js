@@ -1,7 +1,6 @@
 import{CARDS,MAIN,STACK,armCheckDue,armFeel,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,saveArm,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,noteDialog,noteText,settingsPanel,sharedActions,toast}from'./ui.js'
 import{art,icon}from'./art.js'
-import{loadVoices,playVoice,setVoicesOn,stopVoice,voices,voicesOn}from'./voices.js'
 
 const mmss=s=>s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s)
 
@@ -86,7 +85,6 @@ const steps=()=>movements(play.c,play.s)
 const D=()=>play.data[steps()[play.i].id]??={}
 function start(c,s,i){
   for(const k in drafts)if(k!==c+s)stopClock(drafts[k])
-  const from=drafts[c+s]?'':playVoice('start')
   play=drafts[c+s]??={c,s,i:null,start:Date.now(),elapsed:0,since:null,cue:'',data:{},auto:!!CARDS[c].auto}
   play.i=i===undefined?null:+i
   play.since??=Date.now()
@@ -94,7 +92,6 @@ function start(c,s,i){
   closeDialog();$('#toast').hidden=true;$('#play').hidden=false;$('#app').inert=true
   navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})
   renderPlay()
-  if(from)toast('A message from '+from)
 }
 // The clock runs from Start to Finish, phone locked or not. Only Pause, or starting another workout, stops it.
 const elapsed=p=>p.elapsed+(p.since?Date.now()-p.since:0)
@@ -279,7 +276,7 @@ function askArm(c,done){
   gotFeel=done
   dialog(`<h2>How does your arm feel?</h2><div class="stk">${FEELS.map(([v,l])=>`<button class="alt" data-act="feel" data-v="${v}">${l}</button>`).join('')}</div>`)
 }
-const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}${voices().length?`<b>Voice messages</b><button class="alt" data-act="voices">${voicesOn()?'Turn off on this phone':'Turn on'}</button>`:''}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
+const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
 let gotMinutes
 function askMinutes(name,done){
   gotMinutes=done
@@ -288,7 +285,6 @@ function askMinutes(name,done){
 const ACT={
   ...sharedActions(()=>{settings();render()}),
   settings,leave,
-  voices:()=>{setVoicesOn(!voicesOn());stopVoice();settings()},
   card:b=>cardDialog(b.c,b.s),
   start:b=>{
     if(play)return openStep(+b.i)
@@ -388,10 +384,9 @@ function finish(min,arm){
     for(const[k,l]of x.counts||[]){const b=countBest(x.id,k);if(d.counts?.[k]>0&&(!b||d.counts[k]>b.best))wins.push(`${l} ${d.counts[k]}`)}
     if(x.lift?.hi&&topRange(x,d))wins.push(`${x.n}: add weight next time`)
   }
-  const from=arm==='pain'?'':playVoice('finish')
   const k=saveSession({c:p.c,s:p.s,min,arm,cue:p.cue.trim(),data})
   delete drafts[p.c+p.s];saveDraft();location.hash='today';leave();scrollTo(0,0)
-  toast(`${title(p.c,p.s)} finished.${from?` A message from ${from}.`:''}${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
+  toast(`${title(p.c,p.s)} finished.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
 }
 function openStep(i){
   play.i=i
@@ -420,7 +415,7 @@ document.addEventListener('change',e=>{
     exerciseDialog(steps()[play.i],null,chooseExercise)
   }
 })
-onSync(()=>{loadVoices();if(!play&&!$('#dlg').open)render()})
+onSync(()=>{if(!play&&!$('#dlg').open)render()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;runSync();if(play)navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{});else render()})
 addEventListener('hashchange',()=>{if(!play){render();scrollTo(0,0)}})
 let rw=innerWidth
@@ -428,7 +423,6 @@ addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;drawChart()}})
 
 $('.tabs').innerHTML=[['today','sun','Today'],['cards','cards','Workouts'],['progress','chart','Progress']].map(([h,i,l])=>`<a href="#${h}">${icon(i)}${l}</a>`).join('')
 render()
-loadVoices()
 runSync()
 addEventListener('online',runSync)
 navigator.serviceWorker?.register('sw.js')

@@ -155,6 +155,3 @@ th.n,td.n{padding-right:24px}
 .setno{min-height:40px;padding:0;border:1px solid var(--line);font-weight:600}.setrow.warm .setno{background:var(--tint);color:var(--accent);border-color:var(--tint)}.setrow.warm input{font-weight:400}
 .hint{font-size:14px;margin-top:-8px}
 .days strong{color:var(--bad);font-weight:600}
-#view .stk{display:grid;gap:12px;max-width:560px;margin-bottom:12px}.recorder{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pickfile{display:grid;place-items:center;border-radius:10px;cursor:pointer;position:relative;min-height:52px}.pickfile input{position:absolute;inset:0;opacity:0;cursor:pointer}
-#preview{display:grid;gap:10px}audio{width:100%;height:44px}.exrow{flex-wrap:wrap}.exrow audio{flex:1 0 100%;order:1;margin-bottom:12px}
-@media(max-width:640px){.admin header nav a{padding-inline:7px!important;font-size:15px}}
