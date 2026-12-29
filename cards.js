@@ -128,7 +128,7 @@ export const MAIN=[...new Set(WEEK)]
 export const VIDEOS={
   'Back squat':'ultWZbUMPL8','Barbell bench':'CayG6UYqL8g','Bulgarian split squat':'3ttYrZNeUIs','Pallof press':'HXrLaqNIkTs','Nordic curl':'9XOaewLMMrs',
   'Scoop toss':'28SgOY6CgHo','Trap bar deadlift':'1jC_nqcSCp8','RDL':'qWb5Zr98B-M','DB RDL':'hQgFixeXdZo','Pull-up':'9yVGh3XbJ34','Landmine press':'H94pwr-7iN0',
-  'Ickey shuffle':'CtrbzBSM1KU','Lateral shuffle':'-3kmbF30YYE','Broad jump':'kJcfH1iovQQ','Box jump':'Joq5e3MguEQ','Lateral bounds':'Biqvx8sMuvs',
+  'Ickey shuffle':'CtrbzBSM1KU','Lateral shuffle':'-3kmbF30YYE','1-in, 2-out':'qdAzIaV0610','Crossover steps':'94QbG9xUrgs','Broad jump':'kJcfH1iovQQ','Box jump':'Joq5e3MguEQ','Lateral bounds':'Biqvx8sMuvs',
   'Pogos':'s_qM8NDHp1k','Single-leg hops':'_TQ1_LN63Ew','10 yd starts':'96qP8O0WEqw','Steal starts, 30 yd':'9VXZXbxAs10','5-10-5':'GZOo12gmVsQ',
   '30 yd fly':'29xcEcWtlvI','Home to first':'x3Qkp3QUczo','Stop and go':'6SHPKoZ7oUQ'
 }
