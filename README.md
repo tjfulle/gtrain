@@ -10,7 +10,7 @@ This repo is public and holds only code and the starting deck. The training data
 ## Connect a device
 
 1. Create a fine-grained GitHub token for the private data repo only, with Contents set to read and write.
-2. In the app (Cards, Settings and backup) or admin (Settings), paste it under Database.
+2. In the app (the settings button on Today) or admin (Settings), paste it under Database.
 
 Each browser is connected once. On iPhone a home screen app keeps its own storage, so connect it from there, not from Safari. A connected device can read and change everything in the database.
 
@@ -78,6 +78,7 @@ The clock runs from Start workout to Finish workout, phone locked or not. Only P
 | `sync.js` | reads and writes `db.json` through the GitHub API |
 | `ui.js` | dialogs, charts and settings shared by both sites |
 | `app.js`, `admin.js` | the two sites |
+| `player.js` | a workout in progress: the page, timers and finishing |
 | `sw.js` | offline copy of the files |
 
 Run it locally with `python3 -m http.server`.

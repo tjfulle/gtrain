@@ -37,7 +37,7 @@ const PICTURES={
 }
 const picture=k=>`<svg class="art" viewBox="0 0 140 140" aria-hidden="true">${PICTURES[k]}</svg>`
 export function art(c,s){
-  if(c==='strength')return bodyMap(m=>MUSCLES[s].includes(m)?'#fff':'#ffffff38','Muscles in this workout')
+  if(c==='strength')return bodyMap(m=>MUSCLES[s].includes(m)?'var(--accent)':'var(--raise)','Muscles in this workout')
   if(c==='hitting')return picture(s==='B'||s==='D'?'cage':'home')
   return picture(PICTURES[c]?c:'done')
 }
