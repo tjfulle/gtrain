@@ -1,18 +1,18 @@
-import{CARDS,CARDS_PER_DAY,STACK}from'./cards.js'
+import{CARDS,MAIN,STACK}from'./cards.js'
 import{syncDb}from'./sync.js'
 
 // ---------- Storage: one key-value map, kept on the device and synced to GitHub ----------
 // Sets are {w weight, r reps, warm if a warm-up}.
-// s-<id>                  session {ts, c card, s side, min (absent if not timed), cue, data {movement id: what was done}}
+// s-<id>                  session {ts, c card, s side, min (absent if not timed), arm (how it felt after), cue, data {movement id: what was done}}
 // x-<slot>.<exercise id>  exercise added or edited {slot, id, n, url, hidden}
 // m-<card>.<side>.<id>    movement added or hidden {c, s, id, n, d, type, sets, lo, hi, t, hidden}
 // n-<movement id>         coaching note
-// season
+// season, and arm {v, ts} when he clears an arm problem
 export const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
 export const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
 export const db=read('gt-db',{})
 export const sync=read('gt-sync',null)||{repo:read('td-sync',{}).repo,token:read('td-sync',{}).token,dirty:{}}
-const VALID_KEY=/^([sxmn]-[\w.-]+|season)$/
+const VALID_KEY=/^([sxmn]-[\w.-]+|season|arm)$/
 
 let listener=()=>{},timer,running=false
 export const onSync=fn=>{listener=fn}
@@ -111,28 +111,63 @@ export function saveExercise(x,{id,n,url,hidden}){
   return id
 }
 const everyMovement=()=>Object.entries(CARDS).flatMap(([c,o])=>Object.keys(o.sides).flatMap(s=>movements(c,s,true)))
-export const title=(c,s)=>(CARDS[c]?.name||c)+(s?' '+s:'')
+export const title=(c,s)=>CARDS[c]?.sides[s]?.name||(CARDS[c]?.name||c)+(s?' '+s:'')
 
 // ---------- The log ----------
 export const log=()=>Object.entries(db).filter(([k])=>k.startsWith('s-')).map(([k,v])=>({k,...v})).sort((a,b)=>a.ts-b.ts)
 export const lastOf=c=>log().filter(s=>s.c===c).at(-1)
-// The side done longest ago.
-export function nextSide(c){
-  const last=s=>log().filter(q=>q.c===c&&q.s===s).at(-1)?.ts||0
-  return Object.keys(CARDS[c].sides).sort((a,b)=>last(a)-last(b))[0]
-}
 export const season=()=>db.season?.v||'off'
 export const goal=c=>CARDS[c].goal?.[season()]
-export const week=c=>log().filter(s=>s.c===c&&s.ts>=weekStart())
+export const inWeek=(L,back=0)=>L.filter(s=>s.ts>=weekStart(back)&&s.ts<weekStart(back-1))
+const days=L=>new Set(L.map(s=>dayKey(new Date(s.ts)))).size
+// Daily cards count days, the others count sessions.
+export const tally=(c,L)=>{const own=L.filter(s=>s.c===c);return CARDS[c].daily?days(own):own.length}
+export const week=c=>tally(c,inWeek(log()))
 export const minutes=sessions=>sessions.reduce((t,s)=>t+(+s.min||0),0)
 export const fmtMin=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'')
 export const todayLog=()=>log().filter(s=>dayKey(new Date(s.ts))===dayKey())
-// Suggest the card whose next session is due earliest in the week: (done + 1) / goal.
-// Ties go to the card done longest ago. No card is suggested twice in a day.
+const daysSince=ts=>Math.round((new Date().setHours(0,0,0,0)-new Date(ts).setHours(0,0,0,0))/864e5)
+
+// ---------- Looking after the arm ----------
+// How it felt last. Pain stands until he says it's good; tired or sore fades after three days.
+export function armFeel(){
+  const said=[...log().filter(s=>s.arm).map(s=>({v:s.arm,ts:s.ts})),...(db.arm?[db.arm]:[])].sort((a,b)=>a.ts-b.ts).at(-1)
+  if(!said||said.v==='good')return''
+  return said.v==='pain'||daysSince(said.ts)<=3?said.v:''
+}
+const BASE_DAYS=4,HARD_PER_WEEK=2
+const isHard=s=>CARDS[s.c]?.sides[s.s]?.hard
+// Why a hard throwing day isn't suggested today, or '' if it is fine.
+export function holdHard(){
+  const L=log(),feel=armFeel(),last=L.filter(isHard).at(-1),base=[2,1].map(b=>tally('throwing',inWeek(L,b)))
+  if(feel==='pain')return'You logged arm pain. Stop throwing and tell your dad or coach.'
+  if(feel)return`Your arm was ${feel} last time. Keep it easy.`
+  if(base.some(n=>n<BASE_DAYS))return`Build up first: ${BASE_DAYS} throwing days a week for two weeks. The last two weeks had ${base.join(' and ')}.`
+  if(last&&daysSince(last.ts)<2)return'You threw hard in the last day. Leave a day between.'
+  if(inWeek(L).filter(isHard).length>=HARD_PER_WEEK)return`That’s ${HARD_PER_WEEK} hard throwing days this week. Keep the rest easy.`
+  return''
+}
+
+// ---------- What to do next ----------
+const FULL_HITTING_PER_WEEK=2
+function fullDue(c){
+  if(c==='throwing')return!holdHard()&&!MAIN.some(m=>CARDS[m].arm&&todayLog().some(s=>s.c===m))
+  const full=log().filter(s=>s.c===c&&s.s!==CARDS[c].light)
+  return inWeek(full).length<FULL_HITTING_PER_WEEK&&(!full.length||daysSince(full.at(-1).ts)>=2)
+}
+// Daily cards suggest the short version unless a full one is due. Otherwise, the version done longest ago.
+export function nextSide(c){
+  const{light,sides}=CARDS[c]
+  if(light&&!fullDue(c))return light
+  const last=s=>log().filter(q=>q.c===c&&q.s===s).at(-1)?.ts||0
+  const open=Object.keys(sides).filter(s=>s!==light&&!(sides[s].hard&&holdHard()))
+  return open.sort((a,b)=>last(a)-last(b))[0]
+}
+// Main workouts still owed this week, the one due earliest first: (done + 1) / goal.
+// Ties go to the one done longest ago.
 export function deal(){
-  const today=todayLog().map(s=>s.c)
-  const due=c=>(week(c).length+1)/goal(c)
-  return STACK.filter(c=>!today.includes(c)).sort((a,b)=>due(a)-due(b)||(lastOf(a)?.ts||0)-(lastOf(b)?.ts||0))
+  const today=todayLog().map(s=>s.c),due=c=>(week(c)+1)/goal(c)
+  return MAIN.filter(c=>!today.includes(c)&&due(c)<=1&&!(CARDS[c].arm&&armFeel()==='pain')).sort((a,b)=>due(a)-due(b)||(lastOf(a)?.ts||0)-(lastOf(b)?.ts||0))
 }
 export const entries=(id,v)=>log().filter(s=>s.data?.[id]&&(v===undefined||(s.data[id].v||'')===v)).map(s=>({ts:s.ts,...s.data[id]}))
 export const lastLift=(id,v)=>entries(id,v).filter(e=>e.sets?.some(Boolean)).at(-1)
@@ -183,4 +218,4 @@ export function describe(session){
     return[x?.n||id,bits.join(': ')||'Done']
   })
 }
-export{CARDS,CARDS_PER_DAY,STACK}
+export{CARDS,MAIN,STACK}

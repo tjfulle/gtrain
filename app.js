@@ -1,5 +1,6 @@
-import{CARDS,CARDS_PER_DAY,STACK,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
+import{CARDS,MAIN,STACK,armFeel,countBest,dayKey,db,deal,entries,exercises,fmtDay,fmtMin,goal,holdHard,inWeek,lastLift,lastOf,log,metrics,minutes,movements,nextSide,onSync,put,read,runSync,setsText,title,todayLog,topRange,week,weekStart,working,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,metricPanel,noteDialog,noteText,settingsPanel,sharedActions,toast}from'./ui.js'
+import{art,icon}from'./art.js'
 
 const mmss=s=>s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s)
 
@@ -11,31 +12,56 @@ const stepRows=(c,s,full)=>`<ol class="rows">${movements(c,s).map((x,i)=>{
 const tick=on=>`<span class="tick ${on?'on':''}" aria-hidden="true">${on?'✓':''}</span>`
 const startLabel=(c,s)=>drafts[c+s]?'Resume workout':'Start workout'
 
+// The next thing to do: a workout in progress, today's main workout, then throwing and hitting.
+function upNext(){
+  const open=Object.values(drafts).filter(d=>d.elapsed||d.since).sort((a,b)=>b.start-a.start)[0]
+  if(open)return{c:open.c,s:open.s,label:'In progress'}
+  const did=c=>todayLog().some(x=>x.c===c),main=deal()[0]
+  if(main&&!MAIN.some(did))return{c:main,s:sides(main).includes(pickedSide)?pickedSide:nextSide(main),label:'Main workout today'}
+  const daily=STACK.find(c=>CARDS[c].daily&&!did(c)&&!(CARDS[c].arm&&armFeel()==='pain'))
+  return daily?{c:daily,s:nextSide(daily),label:'Next up'}:null
+}
+let pickedSide=''
+const sides=c=>Object.keys(CARDS[c].sides)
+const usualTime=(c,s)=>{const t=log().filter(q=>q.c===c&&q.s===s&&q.min).slice(-3);return t.length?`About ${Math.round(minutes(t)/t.length)} min`:''}
+const NEEDS={throwing:'5–7',hitting:'5–7'}
+const count=c=>goal(c)?`${week(c)} of ${NEEDS[c]||goal(c)} this week`:CARDS[c].about
+
+function hero(){
+  const up=upNext()
+  if(!up)return`<section class="hero"><div><h1>Done for today</h1><p>${todayLog().length} session${todayLog().length===1?'':'s'}, ${fmtMin(minutes(todayLog()))}</p></div>${art('done')}<div class="acts"><button data-act="chooser">Do something else</button></div></section>`
+  const{c,s,label}=up,going=label==='In progress',v=CARDS[c].sides[s],time=usualTime(c,s)
+  return`<section class="hero"><div><p>${label}</p><h1>${title(c,s)}</h1><p>${v.focus||CARDS[c].about}</p>${time?`<p>${time}</p>`:''}</div>${art(c,s)}
+  ${!going&&!CARDS[c].daily&&sides(c).length>1?`<div class="ab" role="group" aria-label="Choose a version">${sides(c).map(k=>`<button data-act="side" data-s="${k}" aria-pressed="${k===s}">${title(c,k)}</button>`).join('')}</div>`:''}
+  <button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button>
+  <div class="acts"><button data-act="card" data-c="${c}" data-s="${s}">See what’s in it</button><button data-act="chooser">Something else</button></div></section>`
+}
+const cardRow=(c,sub,on)=>`<li><button data-act="card" data-c="${c}">${icon(CARDS[c].icon)}<span>${CARDS[c].name}<small>${sub}</small></span>${on?`<i class="did">${icon('check')}</i>`:icon('next')}</button></li>`
+const cardList=()=>`<ul class="list">${Object.keys(CARDS).map(c=>cardRow(c,goal(c)?`${CARDS[c].daily?title(c,nextSide(c))+', ':''}${count(c)}`:CARDS[c].about,todayLog().some(x=>x.c===c))).join('')}</ul>`
+function weekStrip(){
+  const L=inWeek(log()),today=dayKey()
+  return`<ul class="strip">${Array.from({length:7},(_,i)=>{
+    const d=new Date(weekStart());d.setDate(d.getDate()+i)
+    const done=[...new Set(L.filter(s=>dayKey(new Date(s.ts))===dayKey(d)).map(s=>s.c))].filter(c=>CARDS[c])
+    return`<li class="${dayKey(d)===today?'today':''}" aria-label="${fmtDay(d)}: ${done.map(c=>CARDS[c].name).join(', ')||'nothing logged'}"><span>${'MTWTFSS'[i]}</span><div>${done.slice(0,6).map(c=>icon(CARDS[c].icon)).join('')}</div></li>`
+  }).join('')}</ul>`
+}
+
 const VIEWS={
 today(){
-  const done=todayLog(),dealt=done.filter(x=>STACK.includes(x.c)),did=c=>done.some(x=>x.c===c)
-  const c=picked||deal()[0],s=c&&(pickedSide||startedSide(c)||nextSide(c))
-  const finished=!c||dealt.length>=CARDS_PER_DAY&&!picked&&!extra
-  const hour=new Date().getHours(),when=hour<12?'This morning':hour<17?'This afternoon':'This evening'
-  const strip=!did('warmup')?['warmup','Warm up first']:done.some(x=>CARDS[x.c].recover)&&!did('recovery')?['recovery','Recovery, 5–8 min']:null
-  return`<div class="top"><div class="wrap"><h1>gtrain</h1>
-  ${strip?`<button class="strip" data-act="start" data-c="${strip[0]}" data-s="">${strip[1]}<span>${drafts[strip[0]]?'Resume':'Start'}</span></button>`:''}
-  ${finished?`<article class="paper" style="margin-top:18px"><div class="head"><h2>Done for today</h2></div><p>${dealt.map(x=>title(x.c,x.s)).join(', ')}</p><button class="alt" data-act="extra">Pick another card</button></article>`
-  :`<div class="pickcard" role="group" aria-label="Choose a card">${STACK.map(k=>`<button data-act="choose" data-c="${k}" aria-pressed="${k===c}">${CARDS[k].name.split(' ')[0]}${did(k)?' ✓':''}</button>`).join('')}</div>
-  <article class="paper"><div class="head"><p class="soft">${when}</p><h2>${title(c,s)}</h2>${s?`<div class="sides" role="group" aria-label="Choose a version">${Object.entries(CARDS[c].sides).map(([k,v])=>`<button data-act="side" data-c="${c}" data-s="${k}" aria-pressed="${k===s}"><b>${k}</b>${v.focus}</button>`).join('')}</div>`:`<p class="soft">${CARDS[c].about}</p>`}</div>${stepRows(c,s)}
-  <div class="act"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button></div><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button></article>`}
-  <p class="small">Arm pain? Stop and tell your coach.</p></div></div>`
+  const done=todayLog(),did=c=>done.some(x=>x.c===c),feel=armFeel()
+  return`<div class="page"><div class="bar"><p class="soft">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><button class="round" data-act="settings" aria-label="Settings">${icon('gear')}</button></div>
+  ${feel==='pain'?`<section class="alert"><h2>Arm pain? No throwing.</h2><p>Stop and tell your dad or coach. Throwing, catching and infield are off until your arm feels good.</p><button data-act="armgood">It feels good now</button></section>`:''}
+  ${hero()}
+  <section><h2>Every day</h2><ul class="list">${cardRow('warmup',CARDS.warmup.about,did('warmup'))}${STACK.filter(c=>CARDS[c].daily).map(c=>cardRow(c,CARDS[c].arm&&feel==='pain'?'Off until your arm feels good':`${title(c,nextSide(c))}, ${count(c)}`,did(c))).join('')}${done.some(x=>CARDS[x.c]?.recover)?cardRow('recovery','5–8 min after throwing or catching',did('recovery')):''}</ul></section>
+  <section><h2>This week</h2>${weekStrip()}${weekBars()}</section></div>`
 },
-cards(){
-  return`<div class="wrap body"><section><h2>All cards</h2><div class="cards">${Object.entries(CARDS).map(([c,o])=>{const l=lastOf(c),s=nextSide(c);return`<button data-act="card" data-c="${c}"><b>${o.name}</b><span>${s?`Next: ${s}, ${o.sides[s].focus.toLowerCase()}`:o.about}</span><span class="soft">${l?'Last done '+fmtDay(l.ts):'Not done yet'}</span></button>`}).join('')}</div></section><button class="alt" data-act="settings">Settings and backup</button></div>`
-},
+cards:()=>`<div class="page"><h1>Workouts</h1>${cardList()}<button class="alt" data-act="settings">Settings and backup</button></div>`,
 progress(){
-  const L=log(),thisWeek=L.filter(s=>s.ts>=weekStart()),list=metrics().filter(m=>m.pts.length)
-  return`<div class="wrap body two"><section><h2>This week</h2><p class="soft" style="margin-bottom:12px">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'}</p>${weekBars()}</section><section><h2>Progress</h2>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
+  const L=log(),thisWeek=inWeek(L),list=metrics().filter(m=>m.pts.length)
+  return`<div class="page"><h1>Progress</h1><p class="soft">${fmtMin(minutes(thisWeek))} in ${thisWeek.length} session${thisWeek.length===1?'':'s'} this week</p><section>${list.length?metricPanel(list,metric):'<div class="empty"><b>Nothing measured yet</b><p>Lifts, the timed 60, quick-release throws, throws to second and hard line drives show up here once they’re logged.</p></div>'}</section><section><h2>Log</h2>${L.length?`<ul class="hist">${L.slice().reverse().slice(0,shown).map(s=>`<li><div>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${s.min} min`:''}${s.cue?' · '+esc(s.cue):''}</small></div><button data-act="del" data-k="${s.k}" aria-label="Delete ${esc(title(s.c,s.s))}, ${fmtDay(s.ts)}">Delete</button></li>`).join('')}</ul>${L.length>shown?'<button class="alt" data-act="more">Show more</button>':''}`:'<p class="soft">Finished cards are listed here.</p>'}</section></div>`
 }}
-const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c).length;return`<li><span>${CARDS[c].name.split(' ')[0]}</span><span class="pips">${Array.from({length:Math.max(goal(c),n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span><span>${n} of ${goal(c)}</span></li>`}).join('')}</ul>`
-let picked='',pickedSide='',extra=false
-const startedSide=c=>Object.keys(CARDS[c].sides).find(s=>drafts[c+s])
+const weekBars=()=>`<ul class="wk">${STACK.map(c=>{const n=week(c);return`<li><span>${CARDS[c].name}</span><span class="track"><i style="width:${Math.min(100,100*n/goal(c))}%"></i></span><span>${n} of ${NEEDS[c]||goal(c)}</span></li>`}).join('')}</ul>`
 let metric=read('gt-metric',''),shown=20
 function drawChart(){
   const list=metrics().filter(m=>m.pts.length)
@@ -45,7 +71,7 @@ const viewName=()=>VIEWS[location.hash.slice(1)]?location.hash.slice(1):'today'
 function render(){
   const n=viewName()
   $('#view').innerHTML=VIEWS[n]()
-  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+n?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
+  document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+n?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
   drawChart()
 }
 
@@ -93,7 +119,7 @@ function renderWorkout(){
   $('#play footer').innerHTML='<div><button class="go" data-act="finish">Finish workout</button></div>'
   $('#step').innerHTML=`<div><p class="total ${play.since?'':'paused'}"><span class="clock"></span></p>
   ${o.cue?`<label class="cue" for="cue">Today’s cue<input id="cue" value="${esc(play.cue)}" maxlength="120" placeholder="${esc(lastCue?'Last time: '+lastCue:'One thing to think about')}"></label>`:''}
-  ${o.list?readList():`<div class="paper">${stepRows(c,s)}</div>`}
+  ${o.list?readList():`<div class="list">${stepRows(c,s)}</div>`}
   <button class="quiet" data-act="discard">Cancel this workout</button>${tm?.rest?restBar():''}</div>`
   paintClock();paintTimer()
 }
@@ -234,11 +260,19 @@ setInterval(()=>{
 },100)
 
 // ---------- Actions ----------
-function saveSession(o){picked=pickedSide='';extra=false;const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
+function saveSession(o){pickedSide='';const k='s-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);put(k,{ts:Date.now(),...o});return k}
 function cardDialog(c,s=nextSide(c)){
-  const o=CARDS[c],e=o.sides[s],both=!('' in o.sides)
-  dialog(`<h2>${title(c,s)}</h2><p class="soft">${e.focus||o.about}</p>${both?`<div class="chips" style="margin-top:12px">${Object.keys(o.sides).map(v=>`<button data-act="card" data-c="${c}" data-s="${v}" aria-pressed="${v===s}">Side ${v}${v===nextSide(c)?', next up':''}</button>`).join('')}</div>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft" style="margin-top:10px">${o.foot}</p>`:''}
-  <div class="stk"><button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button><button class="alt" data-act="close">Close</button></div>`)
+  const o=CARDS[c],v=o.sides[s],list=sides(c),pain=o.arm&&armFeel()==='pain',hold=v.hard&&holdHard()
+  dialog(`<h2>${title(c,s)}</h2><p class="soft">${v.focus||o.about}</p>${list.length>1?`<div class="chips versions">${list.map(k=>`<button data-act="card" data-c="${c}" data-s="${k}" aria-pressed="${k===s}">${title(c,k)}<small>${o.sides[k].name?'':o.sides[k].focus}</small></button>`).join('')}</div>`:''}
+  ${hold?`<p class="tip">${hold}</p>`:''}${stepRows(c,s,true)}${o.foot?`<p class="soft">${o.foot}</p>`:''}
+  <div class="stk foot">${pain?`${hold?'':'<p class="tip">You logged arm pain. Stop throwing and tell your dad or coach.</p>'}<button class="go" data-act="armgood">My arm feels good now</button>`:`<button class="go" data-act="start" data-c="${c}" data-s="${s}">${startLabel(c,s)}</button><button class="quiet" data-act="mark" data-c="${c}" data-s="${s}">Already did it</button>`}<button class="alt" data-act="close">Close</button></div>`)
+}
+const chooser=()=>dialog(`<h2>Pick a workout</h2><div class="stk">${cardList()}<button class="alt" data-act="close">Close</button></div>`)
+let gotFeel
+function askArm(c,done){
+  if(!CARDS[c].arm)return done()
+  gotFeel=done
+  dialog(`<h2>How does your arm feel?</h2><div class="stk">${[['good','Good'],['tired','Tired'],['sore','Sore'],['pain','Pain']].map(([v,l])=>`<button class="alt" data-act="feel" data-v="${v}">${l}</button>`).join('')}</div>`)
 }
 const settings=()=>dialog(`<h2>Settings</h2><div class="stk">${settingsPanel()}<a class="alt" href="admin/">Open the admin site</a><button class="alt" data-act="close">Close</button></div>`)
 let gotMinutes
@@ -251,16 +285,17 @@ const ACT={
   settings,leave,
   card:b=>cardDialog(b.c,b.s),
   start:b=>play?openStep(+b.i):start(b.c,b.s||'',CARDS[b.c].list?undefined:b.i),
-  mark:b=>askMinutes(title(b.c,b.s),min=>{
-    const id=b.c+(b.s||''),k=saveSession({c:b.c,s:b.s||'',min,data:doneData(drafts[id]?.data||{})})
+  mark:b=>askMinutes(title(b.c,b.s),min=>askArm(b.c,arm=>{
+    const id=b.c+(b.s||''),k=saveSession({c:b.c,s:b.s||'',min,arm,data:doneData(drafts[id]?.data||{})})
     delete drafts[id];saveDraft();render()
     toast(title(b.c,b.s)+' logged.',()=>{put(k,null);render()})
-  }),
+  })),
+  feel:b=>{closeDialog();gotFeel(b.v)},
+  armgood:()=>{put('arm',{v:'good',ts:Date.now()});closeDialog();render()},
+  chooser,
   minutes:b=>{closeDialog();gotMinutes(+b.v||undefined)},
   pause:()=>{play.since?stopClock(play):play.since=Date.now();redraw()},
-  choose:b=>{picked=b.c;pickedSide='';render()},
-  side:b=>{picked=b.c;pickedSide=b.s;render()},
-  extra:()=>{extra=true;pickedSide='';picked=deal()[0]||STACK[0];render()},
+  side:b=>{pickedSide=b.s;render()},
   more:()=>{shown+=40;render()},
   del:b=>{const v=db[b.k];put(b.k,null);render();toast('Deleted.',()=>{put(b.k,v);render()})},
   jump:b=>{const i=+b.i;if(i<0||i>=steps().length)return;openStep(i)},
@@ -319,8 +354,9 @@ const ACT={
   finish:()=>{
     const min=Math.round(elapsed(play)/60000)
     // Under a minute means it wasn't timed. Over two hours, it was probably left open.
-    if(min<1||min>120)askMinutes(title(play.c,play.s),finish)
-    else finish(min)
+    const save=m=>askArm(play.c,arm=>finish(m,arm))
+    if(min<1||min>120)askMinutes(title(play.c,play.s),save)
+    else save(min)
   }
 }
 // Keep only what was done: checked sets, without the plan around them.
@@ -330,7 +366,7 @@ function doneData(data){
     out[id]=d.sets?.[0]&&typeof d.sets[0]==='object'?{...d,sets:d.sets.filter(q=>q.done).map(({w,r,warm})=>warm?{w,r,warm}:{w,r})}:d
   return out
 }
-function finish(min){
+function finish(min,arm){
   stopClock(play)
   const p=play,data=doneData(p.data),wins=[]
   for(const x of steps()){
@@ -340,7 +376,7 @@ function finish(min){
     for(const[k,l]of x.counts||[]){const b=countBest(x.id,k);if(d.counts?.[k]>0&&(!b||d.counts[k]>b.best))wins.push(`${l} ${d.counts[k]}`)}
     if(x.lift?.hi&&topRange(x,d))wins.push(`${x.n}: add weight next time`)
   }
-  const k=saveSession({c:p.c,s:p.s,min,cue:p.cue.trim(),data})
+  const k=saveSession({c:p.c,s:p.s,min,arm,cue:p.cue.trim(),data})
   delete drafts[p.c+p.s];saveDraft();location.hash='today';leave();scrollTo(0,0)
   toast(`${title(p.c,p.s)} finished.${wins.length?' New marks: '+wins.join('; ')+'.':''}`,()=>{put(k,null);drafts[p.c+p.s]=p;saveDraft();render()})
 }
@@ -377,6 +413,7 @@ addEventListener('hashchange',()=>{if(!play){render();scrollTo(0,0)}})
 let rw=innerWidth
 addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;drawChart()}})
 
+$('.tabs').innerHTML=[['today','sun','Today'],['cards','cards','Workouts'],['progress','chart','Progress']].map(([h,i,l])=>`<a href="#${h}">${icon(i)}${l}</a>`).join('')
 render()
 runSync()
 addEventListener('online',runSync)

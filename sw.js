@@ -1,7 +1,7 @@
 // Serve from cache so the app opens with no signal, and refresh the cache in the background.
 // An update therefore shows up the second time the app is opened.
 const CACHE='gtrain'
-const FILES=['./','admin/','style.css','app.js','admin.js','ui.js','db.js','sync.js','cards.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']
+const FILES=['./','admin/','style.css','app.js','admin.js','ui.js','db.js','sync.js','cards.js','art.js','body.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']
 
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))))
 self.addEventListener('activate',e=>e.waitUntil(caches.delete('training-deck')))

@@ -25,6 +25,7 @@ Each browser is connected once. On iPhone a home screen app keeps its own storag
 | `m-` | a movement added or hidden |
 | `n-` | a coaching note |
 | `season` | off-season or in-season |
+| `arm` | when he last cleared an arm problem |
 
 Each device works from its own copy and syncs when it has signal. Two devices can change different entries at the same time. If both change the same entry, the last to sync wins.
 
@@ -34,13 +35,29 @@ Exercises are hidden, not deleted, and keep their id when renamed, so history st
 
 Add or hide exercises and movements in admin. The athlete can also add an exercise from the dropdown while training.
 
-`cards.js` holds the starting deck, weekly goals, card order and `CARDS_PER_DAY`. A movement's history is filed under its `id`, which defaults to its name. To rename one there, add its old id: `{n:'Bench', id:'chest-press', ...}`.
+`cards.js` holds the starting deck, weekly goals and card order. A movement's history is filed under its `id`, which defaults to its name. To rename one there, add its old id: `{n:'Bench', id:'chest-press', ...}`.
 
 Code changes show up the second time the app is opened. Database changes show up as soon as it syncs.
 
-## How it suggests a card
+## What it suggests
 
-It picks the card whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the card done longest ago, and no card is suggested twice in a day. Within a card it suggests the version (A, B and so on) done longest ago. Any version can be chosen on the card. The week starts Monday.
+Each day is one main workout, then short throwing and hitting.
+
+- **Main workouts** (speed, strength, catching, infield): the one whose next session is due earliest in the week, `(done + 1) / goal`. Ties go to the one done longest ago.
+- **Throwing and hitting** are daily cards: 5-7 days a week, counted in days. The short version is the default. A full hitting session is suggested up to twice a week with a day between.
+- Within a card, it suggests the version done longest ago. Anything can be chosen by hand.
+
+The week starts Monday.
+
+## Arm rules
+
+These are defaults, not medical advice. They live at the top of "Looking after the arm" in `db.js`. Versions marked `hard` involve game-speed throwing. One is suggested only when:
+
+- he threw at least 4 days in each of the last two weeks,
+- there is a day since the last hard one, and fewer than 2 this week,
+- his arm wasn't tired or sore in the last three days.
+
+After throwing, catching or infield the app asks how the arm feels. Pain turns those cards off until he says it feels good.
 
 ## Warm-up sets
 
@@ -48,9 +65,7 @@ Sets marked as warm-ups are saved with `warm: true`. They are left out of charts
 
 ## Time
 
-The clock runs from Start workout to Finish workout, phone locked or not. Only Pause, or starting another workout, stops it. If a card is marked "Already did it", or it ran over two hours, the app asks how long it took. Times can be corrected in the admin log.
-
-Cards with `list:1` in `cards.js` (warmup and throwing) are one screen to read, with the clock and no per-drill logging.
+The clock runs from Start workout to Finish workout, phone locked or not. Only Pause, or starting another workout, stops it. If a workout wasn't timed, or it ran over two hours, the app asks how long it took. Times can be corrected in the admin log.
 
 ## Files
 
@@ -58,6 +73,7 @@ Cards with `list:1` in `cards.js` (warmup and throwing) are one screen to read, 
 | --- | --- |
 | `cards.js` | the starting deck |
 | `db.js` | storage, sync scheduling and every question asked of the log |
+| `art.js`, `body.js` | icons, pictures and the muscle map |
 | `sync.js` | reads and writes `db.json` through the GitHub API |
 | `ui.js` | dialogs, charts and settings shared by both sites |
 | `app.js`, `admin.js` | the two sites |

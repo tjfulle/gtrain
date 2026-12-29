@@ -1,4 +1,4 @@
-import{CARDS,STACK,db,dayKey,describe,exercises,fmtDay,fmtMin,goal,listKind,log,metrics,minutes,movements,onSync,put,read,runSync,saveExercise,setsText,slug,sync,title,weekStart,write}from'./db.js'
+import{CARDS,STACK,armFeel,db,dayKey,describe,exercises,fmtDay,fmtMin,goal,inWeek,listKind,log,metrics,minutes,movements,onSync,put,read,runSync,saveExercise,setsText,slug,sync,tally,title,weekStart,write}from'./db.js'
 import{$,chart,closeDialog,dialog,esc,exerciseDialog,field,metricPanel,noteDialog,settingsPanel,sharedActions,toast}from'./ui.js'
 
 let metric=read('gt-metric',''),filter='',shown=40,card='strength.A',back=0
@@ -11,7 +11,7 @@ athlete(){
   const L=log()
   if(!L.length)return`<h1>Athlete</h1><section class="panel"><h2>No sessions yet</h2><p class="soft">${sync.token?'They show up here after he finishes a card and his phone syncs.':'Connect the database in <a href="#settings">Settings</a> to see his log.'}</p></section>`
   const list=charted(),lifts=metrics().filter(m=>m.all).sort((a,b)=>b.all.at(-1).ts-a.all.at(-1).ts)
-  return`${weekView(L)}
+  return`${armFeel()?`<section class="alert"><h2>Arm: ${armFeel()}</h2><p>That’s what he logged after his last throwing session.</p></section>`:''}${weekView(L)}
   <section class="panel"><h2>Last ${WEEKS} weeks</h2>${weekTable(L)}</section>
   <section class="panel"><h2>Trend</h2>${list.length?metricPanel(list,metric):'<p class="soft">Nothing measured yet.</p>'}</section>
   <section class="panel"><h2>Lifts</h2>${lifts.length?`<div class="scroll"><table><thead><tr><th>Exercise</th><th>Last session</th><th class="n">Best, lb</th><th class="n">Times</th><th>Last done</th></tr></thead><tbody>${lifts.map(m=>`<tr><td>${esc(m.name)}<br><span class="soft">${esc(m.movement)}</span></td><td>${setsText(m.all.at(-1).sets,m.lift)}</td><td class="n">${m.pts.length?Math.max(...m.pts.map(p=>p.v)):'BW'}</td><td class="n">${m.all.length}</td><td>${fmtDay(m.all.at(-1).ts)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="soft">No lifts logged yet.</p>'}</section>`
@@ -19,7 +19,7 @@ athlete(){
 log(){
   const L=log().reverse().filter(s=>!filter||s.c===filter)
   return`<h1>Log</h1><section class="panel"><label class="cue" for="filter">Card<select id="filter"><option value="">All cards</option>${Object.entries(CARDS).map(([c,o])=>`<option value="${c}" ${c===filter?'selected':''}>${o.name}</option>`).join('')}</select></label>
-  ${L.slice(0,shown).map(s=>`<details><summary>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${+s.min} min`:''}</small></summary><label class="mins">Minutes<input data-min="${s.k}" id="min-${s.k}" class="field" inputmode="numeric" value="${+s.min||''}"></label><dl>${s.cue?`<dt>Cue</dt><dd>${esc(s.cue)}</dd>`:''}${describe(s).map(([n,t])=>`<dt>${esc(n)}</dt><dd>${esc(t)}</dd>`).join('')||'<dt>Marked done</dt><dd>No details logged</dd>'}</dl><button class="alt" data-act="del" data-k="${s.k}" style="margin-bottom:12px">Delete session</button></details>`).join('')||'<p class="soft" style="margin-top:16px">No sessions.</p>'}
+  ${L.slice(0,shown).map(s=>`<details><summary>${esc(title(s.c,s.s))}<small>${fmtDay(s.ts)}${s.min?` · ${+s.min} min`:''}</small></summary><label class="mins">Minutes<input data-min="${s.k}" id="min-${s.k}" class="field" inputmode="numeric" value="${+s.min||''}"></label><dl>${s.arm?`<dt>Arm after</dt><dd>${esc(s.arm)}</dd>`:''}${s.cue?`<dt>Cue</dt><dd>${esc(s.cue)}</dd>`:''}${describe(s).map(([n,t])=>`<dt>${esc(n)}</dt><dd>${esc(t)}</dd>`).join('')||'<dt>Marked done</dt><dd>No details logged</dd>'}</dl><button class="alt" data-act="del" data-k="${s.k}" style="margin-bottom:12px">Delete session</button></details>`).join('')||'<p class="soft" style="margin-top:16px">No sessions.</p>'}
   ${L.length>shown?'<button class="alt" data-act="more" style="margin-top:14px">Show more</button>':''}</section>`
 },
 exercises(){
@@ -33,11 +33,10 @@ exercises(){
 },
 settings:()=>`<h1>Settings</h1><section class="panel"><div class="stk" style="display:grid;gap:12px;max-width:560px">${settingsPanel()}<a class="alt" href="../">Open the athlete app</a></div></section>`
 }
-const inWeek=(L,b)=>L.filter(s=>s.ts>=weekStart(b)&&s.ts<weekStart(b-1))
 const byDay=L=>L.reduce((o,s)=>((o[dayKey(new Date(s.ts))]??=[]).push(s),o),{})
 const shortDay=(d,o={month:'short',day:'numeric'})=>new Date(d).toLocaleDateString(undefined,o)
 const daysOf=b=>Array.from({length:7},(_,i)=>{const d=new Date(weekStart(b));d.setDate(d.getDate()+i);return d})
-const goalsMet=W=>sum(STACK.map(c=>Math.min(W.filter(s=>s.c===c).length,goal(c))))
+const goalsMet=W=>sum(STACK.map(c=>Math.min(tally(c,W),goal(c))))
 const timeOf=a=>minutes(a)?fmtMin(minutes(a)):a.length?'No time':'–'
 
 function weekView(L){
@@ -46,12 +45,12 @@ function weekView(L){
   const cards=Object.keys(CARDS).filter(c=>goal(c)||W.some(s=>s.c===c))
   return`<div class="weekbar"><h1>${back===0?'This week':back===1?'Last week':'Week of '+shortDay(days[0])}</h1><span class="soft">${shortDay(days[0])} – ${shortDay(days[6])}</span><button class="alt" data-act="week" data-d="1" aria-label="Earlier week">‹</button><button class="alt" data-act="week" data-d="-1" aria-label="Later week" ${back?'':'disabled'}>›</button></div>
   <section class="panel stats"><div><b>${fmtMin(minutes(W))}</b>total time${before.length&&back?`, ${change>=0?'up':'down'} ${fmtMin(Math.abs(change))}`:''}</div><div><b>${W.length}</b>session${W.length===1?'':'s'}</div><div><b>${Object.keys(of).length} of 7</b>days trained</div><div><b>${goalsMet(W)} of ${sum(STACK.map(goal))}</b>cards toward weekly goals</div></section>
-  <div class="cols wide"><section class="panel"><h2>By day</h2><ul class="days">${days.map(d=>{const S=of[dayKey(d)]||[];return`<li class="${dayKey(d)===dayKey()?'today':''}"><b>${shortDay(d,{weekday:'short'})}<small>${d.getMonth()+1}/${d.getDate()}</small></b><div><div class="dayhead"><span class="track"><i style="width:${100*minutes(S)/longest}%"></i></span><span>${timeOf(S)}</span></div><p>${S.map(s=>`<span>${esc(title(s.c,s.s))}${s.min?` <em>${+s.min}</em>`:''}</span>`).join('')||(d>Date.now()?'':'Off')}</p></div></li>`}).join('')}</ul>${untimed?`<p class="soft">${untimed} session${untimed>1?'s have':' has'} no time. Add it in the <a href="#log">log</a>.</p>`:''}</section>
-  <section class="panel"><h2>By card</h2><table><thead><tr><th>Card</th><th class="n">Sessions</th><th class="n">Time</th></tr></thead><tbody>${cards.map(c=>{const S=W.filter(s=>s.c===c);return`<tr><td>${CARDS[c].name}</td><td class="n">${S.length}${goal(c)?' of '+goal(c):''}</td><td class="n">${timeOf(S)}</td></tr>`}).join('')}</tbody></table></section></div>`
+  <div class="cols wide"><section class="panel"><h2>By day</h2><ul class="days">${days.map(d=>{const S=of[dayKey(d)]||[];return`<li class="${dayKey(d)===dayKey()?'today':''}"><b>${shortDay(d,{weekday:'short'})}<small>${d.getMonth()+1}/${d.getDate()}</small></b><div><div class="dayhead"><span class="track"><i style="width:${100*minutes(S)/longest}%"></i></span><span>${timeOf(S)}</span></div><p>${S.map(s=>`<span>${esc(title(s.c,s.s))}${s.min?` <em>${+s.min}</em>`:''}${s.arm&&s.arm!=='good'?` <strong>arm ${esc(s.arm)}</strong>`:''}</span>`).join('')||(d>Date.now()?'':'Off')}</p></div></li>`}).join('')}</ul>${untimed?`<p class="soft">${untimed} session${untimed>1?'s have':' has'} no time. Add it in the <a href="#log">log</a>.</p>`:''}</section>
+  <section class="panel"><h2>By card</h2><table><thead><tr><th>Card</th><th class="n">Sessions</th><th class="n">Time</th></tr></thead><tbody>${cards.map(c=>{const S=W.filter(s=>s.c===c);return`<tr><td>${CARDS[c].name}</td><td class="n">${goal(c)?`${tally(c,S)} of ${goal(c)}${CARDS[c].daily?' days':''}`:S.length}</td><td class="n">${timeOf(S)}</td></tr>`}).join('')}</tbody></table></section></div>`
 }
 function weekTable(L){
   const rows=Array.from({length:WEEKS},(_,b)=>({b,S:inWeek(L,b)})),longest=Math.max(1,...rows.map(w=>minutes(w.S)))
-  return`<div class="scroll"><table class="weeks"><thead><tr><th>Week of</th><th>Time</th><th class="n">Sessions</th><th class="n">Days</th><th class="n">Throwing</th><th class="n">Goals</th></tr></thead><tbody>${rows.map(({b,S})=>`<tr class="${b===back?'on':''}"><td><button data-act="week" data-b="${b}">${shortDay(weekStart(b))}</button></td><td><span class="track"><i style="width:${100*minutes(S)/longest}%"></i></span>${timeOf(S)}</td><td class="n">${S.length||'–'}</td><td class="n">${Object.keys(byDay(S)).length||'–'}</td><td class="n">${timeOf(S.filter(s=>s.c==='throwing'))}</td><td class="n">${goalsMet(S)} of ${sum(STACK.map(goal))}</td></tr>`).join('')}</tbody></table></div>`
+  return`<div class="scroll"><table class="weeks"><thead><tr><th>Week of</th><th>Time</th><th class="n">Sessions</th><th class="n">Days</th><th class="n">Throw days</th><th class="n">Hard</th><th class="n">Hit days</th><th class="n">Goals</th></tr></thead><tbody>${rows.map(({b,S})=>`<tr class="${b===back?'on':''}"><td><button data-act="week" data-b="${b}">${shortDay(weekStart(b))}</button></td><td><span class="track"><i style="width:${100*minutes(S)/longest}%"></i></span>${timeOf(S)}</td><td class="n">${S.length||'–'}</td><td class="n">${Object.keys(byDay(S)).length||'–'}</td><td class="n">${tally('throwing',S)||'–'}</td><td class="n">${S.filter(s=>CARDS[s.c]?.sides[s.s]?.hard).length||'–'}</td><td class="n">${tally('hitting',S)||'–'}</td><td class="n">${goalsMet(S)} of ${sum(STACK.map(goal))}</td></tr>`).join('')}</tbody></table></div>`
 }
 const viewName=()=>VIEWS[location.hash.slice(1)]?location.hash.slice(1):'athlete'
 function render(){
