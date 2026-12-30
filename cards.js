@@ -7,7 +7,7 @@
 //   list (one screen to read, with a clock), cue (ask for today's cue), auto (hands-free timers), recover (offer recovery afterward)
 // Version (side): name, focus, hard (game-speed throwing), spare (never suggested), steps
 // Movement: n name, d dose, note, t seconds, r timer rounds, sets tap boxes, counts [[key,label,max]],
-//   num {label,unit,min,max,low} number to type in, call 'go' or 'cones' (the app calls each rep),
+//   num {label,unit,min,max,low} number to type in,
 //   hidden (off the card, history kept), lift {sets,lo,hi,rest}, and one list of exercises:
 //   choose (dropdown, do one), pick (tick 2-4) or items (checklist)
 // A movement's history is filed under its id, which defaults to its name.
@@ -46,20 +46,20 @@ speed:{name:'Speed',icon:'bolt',about:'Warm up first',easeIn:4,foot:'Walk back b
     {n:'Broad jump',d:'4 × 3',sets:4,note:'Stick the landing. Measure your best one.',id:'broad',num:{label:'Best jump in inches',unit:'in',min:40,max:150}},
     {n:'Box jump',d:'3 × 4',sets:3,note:'Step down, don’t jump down. No box? Do squat jumps.'},
     {n:'Lateral bounds',d:'3 × 6 / side',sets:3,note:'Stick each landing.'},
-    {n:'10 yd starts',d:'4 reps',sets:4,call:'go'},
-    {n:'Steal starts, 30 yd',d:'4 reps',sets:4,call:'go',note:'From your lead. React to the call.'},
+    {n:'10 yd starts',d:'4 reps',sets:4,note:'Go when you’re ready. Full speed.'},
+    {n:'Steal starts, 30 yd',d:'4 reps',sets:4,note:'From your lead. Go when you’re ready.'},
     {n:'5-10-5',d:'4 reps',sets:4,note:'Start at the middle cone: 5 yards, 10 back, 5 through. Two each way. Film it from the middle cone and time your best.',id:'shuttle',num:{label:'Best time in seconds',unit:'s',min:3,max:9,low:1}}]},
   B:{focus:'Top speed and bases',steps:[ladder,
     {n:'Pogos',d:'3 × 15',sets:3,note:'Stiff ankles, quick off the ground.'},
     {n:'Single-leg hops',d:'3 × 4 / side',sets:3},
     {n:'30 yd fly',d:'4 reps',note:'20 build, 10 fast.',sets:4},
-    {n:'Home to first',d:'3 reps',sets:3,call:'go',note:'Run through the bag.'},
+    {n:'Home to first',d:'3 reps',sets:3,note:'Run through the bag.'},
     {n:'First to third',d:'2 reps',sets:2,note:'Round second hard. Set cones for the curve if you’re not on a field.'},
     {n:'Timed 60',d:'1 rep',note:'Every other week, when someone can time it.',id:'sixty',num:{label:'Time in seconds',unit:'s',min:5,max:12,low:1}}]}}},
-agility:{name:'Agility',icon:'cone',about:'15 min, before catching or infield',before:['catching','infield'],goal:{off:2,in:1},sides:{'':{focus:'15 min of cuts and reactions',steps:[ladder,
+agility:{name:'Agility',icon:'cone',about:'15 min, before catching or infield',before:['catching','infield'],goal:{off:2,in:1},sides:{'':{focus:'15 min of cuts and quick feet',steps:[ladder,
   {n:'Figure 8',d:'4 reps',sets:4,note:'Two cones, 10 feet apart. Tight turns, both ways.'},
   {n:'Stop and go',d:'4 reps',sets:4,note:'Sprint 10 yards, stop in two steps, go again.'},
-  {n:'Called cones',d:'6 reps',sets:6,call:'cones'},
+  {n:'Called cones',d:'6 reps',sets:6,hidden:1},
   {n:'Ball reaction',d:'2 × 6',sets:2,note:'Tennis ball off a wall, underhand, and beat the second bounce. With a partner, they drop it.'}]}}},
 strength:{name:'Strength',icon:'lift',opposite:'speed',about:'Rest 2–3 min on lifts 1–2',foot:'Top of range on every set? Add weight.',goal:{off:2,in:1},sides:{
   A:{focus:'Squat, press, row',steps:[
