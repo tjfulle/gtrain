@@ -54,7 +54,7 @@ function pending(n){
   }
   if(x.sets&&repsLeft(x,d)>=0){
     const i=repsLeft(x,d)
-    return x.call?{act:'call',label:calling?'Stop':'Call rep '+(i+1)}:{act:'box',i,label:(/rep/.test(x.d)?'Rep ':'Set ')+(i+1)+' done'}
+    return x.call?{act:'call',label:calling?'Stop':x.call==='cones'?'Start the calls':'Call rep '+(i+1)}:{act:'box',i,label:(/rep/.test(x.d)?'Rep ':'Set ')+(i+1)+' done'}
   }
   if(x.sets&&!x.num&&!x.counts)return null
   if(x.t&&!d.timed)return{act:'timer',label:tm?.id===x.id&&tm.run?'Pause':tm?.id===x.id&&tm.left<tm.len?'Resume':'Start timer'}
@@ -113,6 +113,7 @@ function card(n){
   else{
     if(x.note||video(x))body+=`<p class="why">${esc(x.note||'')} ${video(x)}</p>`
     if(x.t)body+=timerBox(x,n)
+    if(x.call==='cones')body+=coneSteps(x.sets)
     if(x.call)body+=`<div class="caller" id="call-${n}">${CALL_IDLE[x.call]}</div>`
     if(x.sets)body+=`<div class="boxes">${Array.from({length:x.sets},(_,i)=>`<button data-act="box" data-n="${n}" data-i="${i}" aria-pressed="${!!d.sets?.[i]}" aria-label="${i+1} of ${x.sets}">${i+1}</button>`).join('')}</div>`
     if(x.items)body+=list.map(e=>checkRow('item',n,e,!!d.items?.[e.id],e.d,x.n==='Ladder'?videoOrSearch(e,'agility ladder'):video(e))).join('')
@@ -255,27 +256,49 @@ setInterval(()=>{
 },100)
 
 // ---------- Calling reps: time to get set, a random wait, then the call ----------
-const CALL_IDLE={go:'Get set, then react to the call',cones:'Get set, then run to the number'}
+const CALL_IDLE={go:'Get set, then react to the call',cones:'The number shows here'}
+// Seen from above, facing the phone. The cone being called lights up.
+const conePicture=()=>`<svg class="cones" viewBox="0 0 260 196" role="img" aria-label="Seen from above. You’re in the middle, facing the phone. Cone 1 is front left, 2 front right, 3 back right, 4 back left."><rect x="106" y="3" width="48" height="22" rx="5"/><text class="phone" x="130" y="18">Phone</text>${[[1,46,60],[2,214,60],[3,214,166],[4,46,166]].map(([n,x,y])=>`<path class="way" d="M130 108L${x} ${y}"/><g class="c${n}"><path d="M${x} ${y-28}l22 44h-44z"/><text x="${x}" y="${y+10}">${n}</text></g>`).join('')}<circle cx="130" cy="108" r="21"/><text class="you" x="130" y="113">You</text></svg>`
+const coneSteps=reps=>`<ol class="steps"><li>Set 4 cones in a square around you, each 5 big steps from the middle.</li><li>Prop the phone up in front of you, sound on.</li><li>Tap Start and stand in the middle. When it calls a number, sprint to that cone, touch it and get back to the middle.</li><li>Rest until the next call. It calls all ${reps} for you.</li></ol>${conePicture()}`
 const SET_MS=4000,WAIT_MS=[2000,5000]
 let calling=null
 const say=text=>{try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(text))}catch{}}
 function stopCall(){clearTimeout(calling);calling=null}
 function callRep(n){
   if(calling){stopCall();return redraw()}
-  const{x,d}=move(n),show=(text,cls)=>{const b=$('#call-'+n);b.textContent=text;b.className='caller '+cls}
+  const{x,d}=move(n)
+  if(x.call==='cones')return callCones(n)
+  const show=(text,cls)=>{const b=$('#call-'+n);b.textContent=text;b.className='caller '+cls}
   play.i=n;redraw();toCurrent(true);show('Get set','set');say('Get set')
   calling=setTimeout(()=>{
-    show(x.call==='go'?'Wait for it':'Listen','set')
+    show('Wait for it','set')
     calling=setTimeout(()=>{
-      const word=x.call==='go'?'Go':String(1+Math.floor(Math.random()*4)),i=repsLeft(x,d)
-      beep(1500,500);if(x.call==='cones')say(word)
-      navigator.vibrate?.(300);show(word+(x.call==='go'?'!':''),'now')
+      const i=repsLeft(x,d)
+      beep(1500,500)
+      navigator.vibrate?.(300);show('Go!','now')
       if(i>=0)(d.sets??=[])[i]=true
       saveDraft()
       calling=setTimeout(()=>{calling=null;after()},4000)
     },WAIT_MS[0]+Math.random()*(WAIT_MS[1]-WAIT_MS[0]))
   },SET_MS)
   renderDock()
+}
+// One tap calls every rep, so he can stay out on the cones.
+const CONES={first:8,back:5,rest:12}
+function callCones(n,last){
+  const wait=(s,then)=>calling=setTimeout(()=>$('#call-'+n)?then():stopCall(),s*1000)
+  const show=(text,cls,cone)=>{const b=$('#call-'+n);b.textContent=text;b.className='caller '+cls;b.closest('.card').classList.add('calling');if(cone)b.closest('.card').querySelector('.c'+cone).classList.add('lit')}
+  play.i=n;calling=1;redraw();toCurrent(true)
+  show(last?'Back to the middle, then rest':'Go stand in the middle','set');say(last?'Back to the middle':'Stand in the middle')
+  wait(last?CONES.rest:CONES.first,()=>{
+    show('Get set','set');say('Get set')
+    wait(2+Math.random()*3,()=>{
+      // Never the same cone twice in a row.
+      const cone=[1,2,3,4].filter(k=>k!==last)[Math.floor(Math.random()*(last?3:4))]
+      beep(1500,300);say(String(cone));navigator.vibrate?.(300);show(cone,'now',cone);{const{x,d}=move(n),i=repsLeft(x,d);if(i>=0)(d.sets??=[])[i]=true;saveDraft()}
+      wait(CONES.back,()=>{if(repsLeft(move(n).x,move(n).d)>=0)return callCones(n,cone);calling=null;say('Done');after()})
+    })
+  })
 }
 
 // ---------- Finishing ----------

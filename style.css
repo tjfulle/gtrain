@@ -165,3 +165,6 @@ th.n,td.n{padding-right:24px}
 .quiet{display:block;margin:4px auto 0;color:var(--soft);font-size:15px}
 .days strong{color:var(--bad);font-weight:600}
 .mins [type=date]{width:auto}
+.caller.set{grid-template-columns:1fr;font-size:28px;line-height:1.25}.steps{list-style:decimal;margin:0 0 14px;padding-left:22px;color:var(--soft);line-height:1.45}.steps li{margin-bottom:6px}.calling .steps{display:none}
+.cones{display:block;width:100%;max-width:300px;margin:0 auto 14px;text-anchor:middle;font-weight:700}.cones rect,.cones circle{fill:var(--soft)}.cones text{font-size:19px;fill:var(--ink)}.cones .phone,.cones .you{font-size:13px;fill:var(--bg)}.cones .way{stroke:var(--soft);stroke-width:1.5;stroke-dasharray:4 5;opacity:.5}.cones g path{fill:var(--raise);stroke:var(--soft);stroke-width:1.5;stroke-linejoin:round}
+.cones .lit path{fill:var(--accent);stroke:var(--accent)}.cones .lit text{fill:var(--on)}

@@ -59,7 +59,7 @@ speed:{name:'Speed',icon:'bolt',about:'Warm up first',easeIn:4,foot:'Walk back b
 agility:{name:'Agility',icon:'cone',about:'15 min, before catching or infield',before:['catching','infield'],goal:{off:2,in:1},sides:{'':{focus:'15 min of cuts and reactions',steps:[ladder,
   {n:'Figure 8',d:'4 reps',sets:4,note:'Two cones, 10 feet apart. Tight turns, both ways.'},
   {n:'Stop and go',d:'4 reps',sets:4,note:'Sprint 10 yards, stop in two steps, go again.'},
-  {n:'Called cones',d:'6 reps',sets:6,call:'cones',note:'Four cones in a square, 5 yards from you. Number them 1 to 4.'},
+  {n:'Called cones',d:'6 reps',sets:6,call:'cones'},
   {n:'Ball reaction',d:'2 × 6',sets:2,note:'Tennis ball off a wall, underhand, and beat the second bounce. With a partner, they drop it.'}]}}},
 strength:{name:'Strength',icon:'lift',opposite:'speed',about:'Rest 2–3 min on lifts 1–2',foot:'Top of range on every set? Add weight.',goal:{off:2,in:1},sides:{
   A:{focus:'Squat, press, row',steps:[
